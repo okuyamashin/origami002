@@ -3,7 +3,7 @@
 
 // index.html?model=petal&lang=en のように、題材と言語を指定できる
 const params = new URLSearchParams(location.search);
-const MODEL = params.get("model") === "petal" ? PETAL : KABUTO;
+const MODEL = [KABUTO, PETAL, REVERSE].find((m) => m.id === params.get("model")) || KABUTO;
 const STEPS = buildModel(MODEL);
 
 // 1手順の時間割(秒)
@@ -55,6 +55,7 @@ function sceneAt(time, turnOffset = 0, tilt = DEFAULT_TILT) {
   return {
     built,
     pose: poseStep(built, fold),
+    edges: built.edges && built.edges(fold),
     color: MODEL.color,
     camera: {
       center: lerpPoint(from.center, to.center, move),

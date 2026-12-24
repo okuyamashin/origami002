@@ -68,16 +68,24 @@ function toScreen(camera, point) {
   return [((x + 1) / 2) * WIDTH, ((1 - y) / 2) * HEIGHT];
 }
 
-function drawPaper(pose, camera, frontColor) {
+// edges[面][辺] が false の輪郭は描かない(しなりを表すための区切りなど)
+function drawPaper(pose, camera, frontColor, edges, spacing = THICKNESS) {
   const data = [];
   const push = (p, color) => data.push(...p, ...color);
 
-  for (const polygon of pose) {
+  pose.forEach((polygon, index) => {
     const view = polygon.map((p) => toView(camera, p));
-    const [a, b, c] = view;
-    const u = b.map((v, i) => v - a[i]);
-    const w = c.map((v, i) => v - a[i]);
-    let normal = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    const a = view[0];
+    let normal = [0, 0, 0];
+    for (let i = 1; i < view.length - 1; i++) {
+      const u = view[i].map((v, k) => v - a[k]);
+      const w = view[i + 1].map((v, k) => v - a[k]);
+      normal = [
+        normal[0] + u[1] * w[2] - u[2] * w[1],
+        normal[1] + u[2] * w[0] - u[0] * w[2],
+        normal[2] + u[0] * w[1] - u[1] * w[0],
+      ];
+    }
     const length = Math.hypot(...normal);
     normal = normal.map((v) => v / length);
     // 最初に見えているのが紙の裏(白)
@@ -93,8 +101,9 @@ function drawPaper(pose, camera, frontColor) {
 
     // 輪郭: 重なりの間隔より少しだけ手前に置いた細い帯
     const edge = facing > 0 ? [0.45, 0.46, 0.48] : frontColor.map((v) => v * 0.4);
-    const lifted = view.map(([x, y, z]) => toNdc(camera, [x, y, z + THICKNESS * 0.4]));
+    const lifted = view.map(([x, y, z]) => toNdc(camera, [x, y, z + spacing * 0.4]));
     lifted.forEach((p, i) => {
+      if (edges && !edges[index][i]) return;
       const q = lifted[(i + 1) % lifted.length];
       const dx = (q[0] - p[0]) * WIDTH;
       const dy = (q[1] - p[1]) * HEIGHT;
@@ -107,7 +116,7 @@ function drawPaper(pose, camera, frontColor) {
         push(v, edge);
       }
     });
-  }
+  });
 
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
@@ -181,7 +190,7 @@ function drawGuides(ctx, built, camera, alpha) {
 function drawScene(ctx, scene) {
   ctx.fillStyle = BACKGROUND;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  drawPaper(scene.pose, scene.camera, scene.color);
+  drawPaper(scene.pose, scene.camera, scene.color, scene.edges, scene.built.spacing);
   ctx.drawImage(gl.canvas, 0, 0);
   if (scene.guideAlpha > 0) drawGuides(ctx, scene.built, scene.camera, scene.guideAlpha);
 }

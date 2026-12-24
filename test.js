@@ -8,6 +8,7 @@ const load = (name) => fs.readFileSync(`${__dirname}/${name}`, "utf8");
 const { model, steps, THICKNESS, area2, paperToFlat, buildModel } = vm.runInThisContext(
   `${load("fold.js")}\n${load("kabuto.js")}
 ${load("petal.js")}
+${load("reverse.js")}
   ({ model: KABUTO, steps: buildModel(KABUTO), THICKNESS, area2, paperToFlat, buildModel })`);
 
 const dist = (p, q) => Math.hypot(...p.map((v, i) => v - q[i]));
@@ -128,13 +129,76 @@ checkOrder(0.998, 1, "end");
 near(petal.flat(1, "end")[8].flat[petal.faces[8].names.indexOf("B")], [0, Math.SQRT2 - 1]);
 console.log("OK: 花弁折り (501コマで伸び・突き抜けなし)");
 
+// ---- 中割り折り ----
+const reverse = vm.runInThisContext(
+  "({ parts: REVERSE_PARTS, pose: reversePose, curve: reverseCurve, isTip, V: REVERSE_V, PLY })");
+const reverseArea = reverse.parts.reduce((s, f) => s + area2(f.paper), 0);
+assert(Math.abs(reverseArea - 2) < 1e-6, `中割り折り: 紙の面積が ${reverseArea}`);
+
+// 同じ紙の点を共有する頂点の組(破れの確認用)
+const shared = new Map();
+reverse.parts.forEach((f, a) => f.paper.forEach((p, k) => {
+  const key = p.map((v) => Math.round(v * 1e5)).join();
+  shared.set(key, [...(shared.get(key) || []), [a, k]]);
+}));
+
+let stretch = 0;
+for (let i = 0; i <= 100; i++) {
+  const t = i / 100;
+  const exact = reverse.pose(t, 0);
+  const drawn = reverse.pose(t);
+  reverse.parts.forEach((f, a) => {
+    for (let j = 0; j < f.paper.length; j++) for (let k = 0; k < j; k++) {
+      const length = dist(f.paper[j], f.paper[k]);
+      assert(Math.abs(dist(exact[a][j], exact[a][k]) - length) < 1e-6, `中割り折り t=${t}: 紙が伸びた`);
+      stretch = Math.max(stretch, Math.abs(dist(drawn[a][j], drawn[a][k]) - length));
+    }
+  });
+  for (const [[a, j], ...others] of shared.values()) for (const [b, k] of others) {
+    assert(dist(exact[a][j], exact[b][k]) < 1e-4, `中割り折り t=${t}: 紙が破れた`);
+  }
+}
+assert(stretch < 0.02, `中割り折り: 厚みによるずれが大きい (${stretch})`);
+
+// 紙はすべて V を頂点とする円すい面の上にあるので、球面上の曲線が交わらなければ、すり抜けない
+const arcsCross = (a, b, c, d) => {
+  const n = cross(a, b);
+  const m = cross(c, d);
+  const [s1, s2, s3, s4] = [dot3(n, c), dot3(n, d), dot3(m, a), dot3(m, b)];
+  return s1 * s2 < -1e-18 && s3 * s4 < -1e-18 && s1 * s3 < 0 && dot3(a, c) > 0;
+};
+assert(arcsCross([1, 0, 0], [0, 1, 0], normalizeV([1, 1, -1]), normalizeV([1, 1, 1])));
+function normalizeV(v) { return v.map((x) => x / Math.hypot(...v)); }
+for (let i = 1; i < 1000; i++) {
+  const curve = reverse.curve(i / 1000);
+  curve.slice(1, -1).forEach((p) => assert(p[2] > -1e-9, `中割り折り t=${i / 1000}: 前後の紙がすり抜けた`));
+  for (let j = 0; j < curve.length - 1; j++) for (let k = j + 2; k < curve.length - 1; k++) {
+    assert(!arcsCross(curve[j], curve[j + 1], curve[k], curve[k + 1]),
+      `中割り折り t=${i / 1000}: 先が胴をすり抜けた`);
+  }
+}
+
+// 動きに飛びがない / 先は折り終わりに前後の紙のあいだにある
+for (let i = 1; i <= 1000; i++) {
+  const [p, q] = [reverse.curve((i - 1) / 1000), reverse.curve(i / 1000)];
+  p.forEach((v, k) => assert(dist(v, q[k]) < 0.03, `中割り折り t=${i / 1000}: 動きが飛んだ`));
+}
+const closed = reverse.pose(1);
+const heights = (tip) => closed.filter((_, i) => reverse.isTip(reverse.parts[i]) === tip).flat()
+  .map((p) => Math.abs(p[2]));
+assert(Math.max(...heights(true)) < Math.min(...heights(false)), "中割り折り: 先が前後の紙のあいだにない");
+const tipEnd = reverse.parts.flatMap((f, i) => f.paper.map((p, k) => [p, closed[i][k]]))
+  .find(([p]) => dist(p, [1, 0]) < 1e-6);
+near(tipEnd[1].slice(0, 2), [-(1 + reverse.V) * Math.SQRT1_2, reverse.V + (1 + reverse.V) * Math.SQRT1_2]);
+console.log(`OK: 中割り折り (999コマですり抜けなし, 厚みによるずれ 最大${stretch.toFixed(4)})`);
+
 // ---- 多国語対応 ----
 const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load(`locales/${l}.js`)).join("\n")}
   ({ LOCALES })`);
 const keys = (value, path = "") => typeof value === "string" ? [path]
   : Object.keys(value).flatMap((k) => keys(value[k], `${path}/${k}`)).sort();
 const stepIds = vm.runInThisContext(
-  "Object.fromEntries([KABUTO, PETAL].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
+  "Object.fromEntries([KABUTO, PETAL, REVERSE].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
 for (const [lang, texts] of Object.entries(locales)) {
   assert.deepStrictEqual(keys(texts), keys(locales.ja), `${lang}: ja と項目が違う`);
   assert(!JSON.stringify(texts).includes('""'), `${lang}: 空の文がある`);

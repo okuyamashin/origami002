@@ -42,5 +42,13 @@ LOCALES.en = {
         flatten: "Bring the corner all the way up, press the sides to the center, and flatten",
       },
     },
+    reverse: {
+      name: "Inside reverse fold (crane's neck)",
+      finish: "The finished inside reverse fold",
+      steps: {
+        open: "Open the leg, then push the tip inside so that it turns inside out",
+        close: "Pull the tip up and flatten it between the front and back layers",
+      },
+    },
   },
 };
