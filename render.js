@@ -1,10 +1,9 @@
-// 3D描画。面と輪郭は WebGL、折り線・矢印・文字はその上に 2D で重ねる。
+// 3D描画。面と輪郭は WebGL、折り線・矢印はその上に 2D で重ねる。
+// 画像と動画を全言語で共用できるよう、ここでは文字を描かない。
 
 const WIDTH = 1280;
 const HEIGHT = 720;
 const FOV = (28 * Math.PI) / 180;
-const FONT = '"Hiragino Sans", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif';
-const INK = "#26282c";
 const GUIDE = "#d6402b";
 const BACKGROUND = "#e2dccd";
 const PAPER_BACK = [0.97, 0.96, 0.93];
@@ -59,7 +58,7 @@ function toNdc(camera, [x, y, z]) {
   const far = camera.distance + 2.5;
   return [
     (x * f * HEIGHT) / WIDTH / -z,
-    (y * f) / -z + 0.06, // 下の説明文のぶん、少し上に寄せる
+    (y * f) / -z,
     (far + near) / (far - near) + (2 * far * near) / ((far - near) * z),
   ];
 }
@@ -179,22 +178,10 @@ function drawGuides(ctx, built, camera, alpha) {
   ctx.restore();
 }
 
-function drawCaption(ctx, label, text) {
-  ctx.fillStyle = INK;
-  ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "left";
-  ctx.font = `600 34px ${FONT}`;
-  ctx.fillText(label, 48, 70);
-  ctx.textAlign = "center";
-  ctx.font = `500 32px ${FONT}`;
-  ctx.fillText(text, WIDTH / 2, HEIGHT - 42);
-}
-
 function drawScene(ctx, scene) {
   ctx.fillStyle = BACKGROUND;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   drawPaper(scene.pose, scene.camera, scene.color);
   ctx.drawImage(gl.canvas, 0, 0);
   if (scene.guideAlpha > 0) drawGuides(ctx, scene.built, scene.camera, scene.guideAlpha);
-  drawCaption(ctx, scene.label, scene.text);
 }

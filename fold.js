@@ -132,7 +132,7 @@ function buildStep(startFaces, step) {
   for (const m of faces.filter((f) => f.moving !== undefined)) {
     const blocker = faces.find((s) =>
       s.moving !== m.moving && dir * (s.layer - m.layer) > 0 && overlaps(m, s));
-    if (blocker) throw new Error(`「${step.title}」: 上に別の紙が重なっていて折れません`);
+    if (blocker) throw new Error(`「${step.id}」: 上に別の紙が重なっていて折れません`);
   }
 
   const outer = Math.max(...faces.map((f) => dir * f.layer));

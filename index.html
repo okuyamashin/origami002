@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>折り紙</title>
   <link rel="stylesheet" href="style.css">
+  <script src="locales/ja.js" defer></script>
+  <script src="locales/en.js" defer></script>
   <script src="fold.js" defer></script>
   <script src="kabuto.js" defer></script>
   <script src="petal.js" defer></script>
@@ -12,20 +14,28 @@
   <script src="main.js" defer></script>
 </head>
 <body>
+  <!-- 文字は locales/ から入れる。data-text は中身、data-label は読み上げ用の名前 -->
   <main>
-    <h1 id="title">折り紙</h1>
-    <nav><a href="?model=kabuto">かぶと</a> <a href="?model=petal">花弁折り(試作)</a></nav>
-    <canvas id="view" width="1280" height="720" role="img" aria-label="折り紙の3D表示"></canvas>
-    <input id="seek" type="range" min="0" step="0.01" aria-label="再生位置">
-    <div class="controls">
-      <button id="prev">前の手順</button>
-      <button id="play">再生</button>
-      <button id="next">次の手順</button>
+    <h1 id="title"></h1>
+    <nav>
+      <a data-model="kabuto"></a>
+      <a data-model="petal"></a>
       <span class="spacer"></span>
-      <button id="still">この手順の静止画を保存</button>
-      <button id="video">動画を保存</button>
+      <label><span data-text="languageLabel"></span> <select id="language"></select></label>
+    </nav>
+    <canvas id="view" width="1280" height="720" role="img" data-label="view"></canvas>
+    <p id="caption"><b id="label"></b> <span id="text"></span></p>
+    <input id="seek" type="range" min="0" step="0.01" data-label="seek">
+    <div class="controls">
+      <button id="prev" data-text="previous"></button>
+      <button id="play"></button>
+      <button id="next" data-text="next"></button>
+      <span class="spacer"></span>
+      <button id="still" data-text="saveStill"></button>
+      <button id="video" data-text="saveVideo"></button>
+      <button id="subtitles" data-text="saveSubtitles"></button>
     </div>
-    <p id="status" role="status">ドラッグで回転、ダブルクリックで元の向きに戻ります。</p>
+    <p id="status" role="status"></p>
     <ol id="steps"></ol>
   </main>
 </body>

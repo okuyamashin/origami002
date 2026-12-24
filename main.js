@@ -1,8 +1,9 @@
 // 時刻 → 場面 の変換と、再生・書き出しの操作。
 // 画面表示・静止画・動画はすべて同じ sceneAt() から作る。
 
-// index.html?model=petal で花弁折りの試作を開く
-const MODEL = new URLSearchParams(location.search).get("model") === "petal" ? PETAL : KABUTO;
+// index.html?model=petal&lang=en のように、題材と言語を指定できる
+const params = new URLSearchParams(location.search);
+const MODEL = params.get("model") === "petal" ? PETAL : KABUTO;
 const STEPS = buildModel(MODEL);
 
 // 1手順の時間割(秒)
@@ -62,16 +63,70 @@ function sceneAt(time, turnOffset = 0, tilt = DEFAULT_TILT) {
       tilt: radians(tilt),
     },
     guideAlpha: finished ? 0 : clamp01((local - GUIDE_START) / 0.3) * clamp01((FOLD_START + 0.2 - local) / 0.3),
-    label: finished ? MODEL.name : `${index + 1} / ${STEPS.length}`,
-    text: finished ? MODEL.finish : built.title,
   };
+}
+
+// ---- 文字 ----
+
+const languages = Object.keys(LOCALES);
+const requested = [params.get("lang"), ...navigator.languages.map((l) => l.split("-")[0])];
+let locale = LOCALES[requested.find((l) => languages.includes(l)) || "ja"];
+let status = { key: "hint" };
+
+const languageCode = () => languages.find((l) => LOCALES[l] === locale);
+const fileId = (index) => `${MODEL.id}_${index < STEPS.length ? `step${index + 1}` : "finish"}`;
+
+function stepText(index) {
+  const texts = locale.models[MODEL.id];
+  return index < STEPS.length ? texts.steps[STEPS[index].id] : texts.finish;
+}
+
+function stepLabel(index) {
+  return index < STEPS.length ? `${index + 1} / ${STEPS.length}` : locale.models[MODEL.id].name;
+}
+
+function showStatus(key, values = {}) {
+  status = { key, values };
+  $("status").textContent = locale.ui[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+}
+
+// 画面の文字をすべて、いまの言語で書き直す
+function applyLocale() {
+  const lang = languageCode();
+  document.documentElement.lang = lang;
+  document.title = `${locale.ui.title}: ${locale.models[MODEL.id].name}`;
+  $("title").textContent = document.title;
+  document.querySelectorAll("[data-text]").forEach((el) => { el.textContent = locale.ui[el.dataset.text]; });
+  document.querySelectorAll("[data-label]").forEach((el) => el.setAttribute("aria-label", locale.ui[el.dataset.label]));
+  document.querySelectorAll("[data-model]").forEach((el) => {
+    el.textContent = locale.models[el.dataset.model].name;
+    el.href = `?model=${el.dataset.model}&lang=${lang}`;
+  });
+  document.querySelectorAll("#steps button").forEach((button, i) => {
+    button.querySelector("b").textContent = stepLabel(i);
+    button.querySelector("span").textContent = stepText(i);
+  });
+  showStatus(status.key, status.values);
+  render();
+}
+
+// 動画用の字幕(WebVTT)。各字幕の名前は、対応する静止画のファイル名と同じ
+function makeSubtitles() {
+  const stamp = (time) => new Date(time * 1000).toISOString().slice(11, 23);
+  const cues = [...STEPS, null].map((_, i) => {
+    const end = i < STEPS.length ? (i + 1) * STEP_TIME : TOTAL;
+    return `${fileId(i)}\n${stamp(i * STEP_TIME)} --> ${stamp(end)}\n${stepText(i)}\n`;
+  });
+  return `WEBVTT\n\n${cues.join("\n")}`;
 }
 
 function render() {
   drawScene(ctx, sceneAt(state.time, state.turn, state.tilt));
   $("seek").value = state.time;
-  $("play").textContent = state.playing ? "一時停止" : "再生";
+  $("play").textContent = state.playing ? locale.ui.pause : locale.ui.play;
   const index = stepIndex(state.time);
+  $("label").textContent = stepLabel(index);
+  $("text").textContent = stepText(index);
   document.querySelectorAll("#steps button").forEach((button, i) => {
     if (i === index) button.setAttribute("aria-current", "step");
     else button.removeAttribute("aria-current");
@@ -120,20 +175,19 @@ function makeStill(index) {
 
 function saveStill() {
   const index = stepIndex(state.time);
-  const name = index < STEPS.length ? `手順${index + 1}` : "完成";
-  makeStill(index).toBlob((blob) => download(blob, `${MODEL.name}_${name}.png`));
+  makeStill(index).toBlob((blob) => download(blob, `${fileId(index)}.png`));
 }
 
 function setRecording(on) {
   state.recording = on;
-  document.querySelectorAll("button, input").forEach((el) => { el.disabled = on; });
+  document.querySelectorAll("button, input, select").forEach((el) => { el.disabled = on; });
 }
 
 function saveVideo() {
   const type = ["video/mp4;codecs=avc1.64001F", "video/mp4;codecs=avc1.42E01F", "video/webm;codecs=vp9", "video/webm"]
     .find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
   if (!type) {
-    $("status").textContent = "このブラウザは動画の書き出しに対応していません。";
+    showStatus("videoUnsupported");
     return;
   }
   Object.assign(state, { time: 0, playing: false, turn: 0, tilt: DEFAULT_TILT });
@@ -142,23 +196,23 @@ function saveVideo() {
   const stream = view.captureStream(FPS);
   const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6 });
   const chunks = [];
-  const finish = (message) => {
+  const finish = (statusKey) => {
     stream.getTracks().forEach((track) => track.stop());
     state.playing = false;
     setRecording(false);
-    $("status").textContent = message;
+    showStatus(statusKey);
     render();
   };
   recorder.ondataavailable = (e) => chunks.push(e.data);
-  recorder.onerror = () => finish("動画の書き出しに失敗しました。");
+  recorder.onerror = () => finish("videoFailed");
   recorder.onstop = () => {
     if (!state.recording) return;
-    download(new Blob(chunks, { type }), `${MODEL.name}.${type.includes("mp4") ? "mp4" : "webm"}`);
-    finish("動画を保存しました。");
+    download(new Blob(chunks, { type }), `${MODEL.id}.${type.includes("mp4") ? "mp4" : "webm"}`);
+    finish("videoSaved");
   };
   recorder.onstart = () => play(() => setTimeout(() => recorder.state === "recording" && recorder.stop(), 300));
   setRecording(true);
-  $("status").textContent = `録画中です(約${Math.ceil(TOTAL)}秒)。このタブを開いたままにしてください。`;
+  showStatus("recording", { seconds: Math.ceil(TOTAL) });
   recorder.start();
 }
 
@@ -175,6 +229,16 @@ function setupControls() {
   $("next").addEventListener("click", () => jump(stillTime(Math.min(STEPS.length, stepIndex(state.time) + 1))));
   $("still").addEventListener("click", saveStill);
   $("video").addEventListener("click", saveVideo);
+  $("subtitles").addEventListener("click", () => {
+    download(new Blob([makeSubtitles()], { type: "text/vtt" }), `${MODEL.id}.${languageCode()}.vtt`);
+  });
+
+  for (const lang of languages) $("language").add(new Option(LOCALES[lang].language, lang));
+  $("language").value = languageCode();
+  $("language").addEventListener("change", (e) => {
+    locale = LOCALES[e.target.value];
+    applyLocale();
+  });
 
   view.addEventListener("pointerdown", (e) => view.setPointerCapture(e.pointerId));
   view.addEventListener("pointermove", (e) => {
@@ -193,8 +257,8 @@ function setupControls() {
     const button = document.createElement("button");
     const image = document.createElement("img");
     image.src = makeStill(i).toDataURL();
-    image.alt = i < STEPS.length ? `手順${i + 1}: ${STEPS[i].title}` : MODEL.finish;
-    button.append(image);
+    image.alt = "";
+    button.append(image, document.createElement("b"), document.createElement("span"));
     button.addEventListener("click", () => jump(stillTime(i)));
     const item = document.createElement("li");
     item.append(button);
@@ -202,8 +266,6 @@ function setupControls() {
   }
 }
 
-document.title = `折り紙: ${MODEL.name}`;
-$("title").textContent = document.title;
 setupGL();
 setupControls();
-render();
+applyLocale();

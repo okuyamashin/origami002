@@ -53,7 +53,7 @@ near(where(7, [0, -1]), [0, 0]);
 assert.throws(() => buildModel({
   ...model,
   steps: [model.steps[0], {
-    title: "下の1枚だけ手前へ",
+    id: "backLayerForward",
     folds: [{ line: [[-0.5, -0.5], [0.5, -0.5]], grab: [0, -1] }],
   }],
 }), /折れません/);
@@ -127,3 +127,20 @@ checkOrder(0.002, 0, "start");
 checkOrder(0.998, 1, "end");
 near(petal.flat(1, "end")[8].flat[petal.faces[8].names.indexOf("B")], [0, Math.SQRT2 - 1]);
 console.log("OK: 花弁折り (501コマで伸び・突き抜けなし)");
+
+// ---- 多国語対応 ----
+const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load(`locales/${l}.js`)).join("\n")}
+  ({ LOCALES })`);
+const keys = (value, path = "") => typeof value === "string" ? [path]
+  : Object.keys(value).flatMap((k) => keys(value[k], `${path}/${k}`)).sort();
+const stepIds = vm.runInThisContext(
+  "Object.fromEntries([KABUTO, PETAL].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
+for (const [lang, texts] of Object.entries(locales)) {
+  assert.deepStrictEqual(keys(texts), keys(locales.ja), `${lang}: ja と項目が違う`);
+  assert(!JSON.stringify(texts).includes('""'), `${lang}: 空の文がある`);
+  for (const [model, ids] of Object.entries(stepIds)) {
+    assert.deepStrictEqual(Object.keys(texts.models[model].steps), ids, `${lang}: ${model} の手順と合わない`);
+  }
+}
+assert(!/fillText|strokeText/.test(load("render.js") + load("main.js")), "画像に文字を描いている");
+console.log(`OK: 言語 ${Object.keys(locales).join(", ")}`);

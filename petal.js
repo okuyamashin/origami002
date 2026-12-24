@@ -94,9 +94,9 @@ function petalPath(name, t0, t1) {
 }
 
 // 動きの t0〜t1 の区間を、1つの手順にする
-function petalStep(title, t0, t1, turn, guides) {
+function petalStep(id, t0, t1, turn, guides) {
   return {
-    title,
+    id,
     turn,
     faces: petalFlat(0, "start"),
     endFaces: petalFlat(1, "end"),
@@ -109,12 +109,11 @@ function petalStep(title, t0, t1, turn, guides) {
 const onTop = ([x, y]) => [x, y, 3.5 * THICKNESS];
 
 const PETAL = {
-  name: "花弁折り",
+  id: "petal",
   color: [0.16, 0.36, 0.62],
-  finish: "花弁折りのできあがり",
   finishTurn: 0,
   built: [
-    petalStep("手前の1枚の角を持ち上げ、左右をひらく", 0, 0.5, 0, {
+    petalStep("open", 0, 0.5, 0, {
       lines: [
         { points: [[-P, -P], [P, -P]].map(onTop), valley: true },
         { points: [[-P, -P], [0, -1]].map(onTop), valley: false },
@@ -122,7 +121,7 @@ const PETAL = {
       ],
       arrows: [petalPath("B", 0.02, 0.45)],
     }),
-    petalStep("角を上まで倒しながら、左右を中心に寄せてつぶす", 0.5, 1, 32, {
+    petalStep("flatten", 0.5, 1, 32, {
       lines: [],
       arrows: [petalPath("B", 0.53, 0.95), petalPath("ML", 0.53, 0.93), petalPath("MR", 0.53, 0.93)],
     }),
