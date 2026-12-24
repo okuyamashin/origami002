@@ -303,16 +303,27 @@ const INFLATE_PAPER = (() => {
 
 // ---- 全体 ----
 
+// 面ごとの、辺の始点・終点・長さ。点を探すたびに測り直さないよう、先に求めておく
+const edgeTable = (paper) => paper.map((poly) => poly.map((a, i) => {
+  const b = poly[(i + 1) % poly.length];
+  return { a, b, length: Math.hypot(b[0] - a[0], b[1] - a[1]) };
+}));
+
 // 紙の点が、面の集まり pose の中でどこにあるか。towards は、継ぎ目でどちら側の面を選ぶかの目印
-function locate(paper, pose, point, towards) {
+function locate(paper, edges, pose, point, towards) {
   const probe = lerpPoint(point, towards, 1e-3);
   // 目印の点を、いちばん余裕をもって含む面。切り分けで省かれた細い切れ端の点は、すぐ隣の面で代える
   let n = -1;
   let margin = -1e-4;
-  paper.forEach((poly, m) => {
-    const inside = Math.min(...poly.map((a, i) => lineDistance([a, poly[(i + 1) % poly.length]], probe)));
+  for (let m = 0; m < edges.length; m++) {
+    let inside = Infinity;
+    // 1辺でも外にあれば、その面の残りの辺は調べない(点と面の組が多く、読み込みの時間はほとんどここで決まる)
+    for (let i = 0; i < edges[m].length && inside > margin; i++) {
+      const { a, b, length } = edges[m][i];
+      inside = Math.min(inside, cross2(a, b, probe) / length);
+    }
     if (inside > margin) [n, margin] = [m, inside];
-  });
+  }
   if (n < 0) throw new Error(`折り鶴: 紙の点 ${point} が前の手順にありません`);
   const same = paper[n].findIndex((p) => Math.hypot(p[0] - point[0], p[1] - point[1]) < 1e-6);
   if (same >= 0) return pose[n][same];
@@ -334,9 +345,10 @@ function joinSteps(steps) {
     if (previous) {
       const end = previous.pose(1);
       const start = step.pose(0);
+      const edges = edgeTable(previous.paper);
       shift = step.paper.map((poly, n) => {
         const center = [0, 1].map((k) => poly.reduce((s, p) => s + p[k], 0) / poly.length);
-        return poly.map((p, i) => addScaled(locate(previous.paper, end, p, center), 1, start[n][i], -1));
+        return poly.map((p, i) => addScaled(locate(previous.paper, edges, end, p, center), 1, start[n][i], -1));
       });
     }
     const pose = !shift ? step.pose : (t) => step.pose(t).map((poly, n) =>
@@ -376,28 +388,34 @@ const CRANE = (() => {
   const narrowBack = buildStep(narrowFront.endFaces, narrowStep(true));
 
   const [open, close] = PETAL.built.map((s) => s.guides);
+  // つなぎ目の計算は重いので、折り鶴を表示するときに初めて行う
+  let joined = null;
+  const build = () => joinSteps([
+    simple(triangle, 0),
+    { ...simple(again, 0), bounds: [{ flat: [[-1, -1], [1, RISE]] }] },
+    squashStep("squashFront", false, -20),
+    squashStep("squashBack", true, 200),
+    craneCrease("creaseBack", true, 180),
+    cranePetal("petalOpen", true, 0, 0.5, 180, open),
+    cranePetal("petalFlatten", true, 0.5, 1, 212, close),
+    craneCrease("creaseFront", false, 360),
+    cranePetal("petalFront", false, 0, 1, 380, { lines: open.lines, arrows: [petalPath("B", 0.02, 0.95)] }, 3),
+    simple(narrowFront, 360),
+    simple(narrowBack, 540),
+    legStep("neckOpen", false, 0, 0.5, 400),
+    legStep("neckClose", false, 0.5, 1, 400),
+    legStep("tail", true, 0, 1, 320, 3),
+    headStep("head", 400),
+    ...INFLATE.built.map((step) => ({ ...step, turn: step.turn + 360, paper: INFLATE_PAPER })),
+  ]);
   return {
     id: "crane",
     color: PETAL.color,
     finishTurn: INFLATE.finishTurn + 360,
     finishTilt: INFLATE.finishTilt,
-    built: joinSteps([
-      simple(triangle, 0),
-      { ...simple(again, 0), bounds: [{ flat: [[-1, -1], [1, RISE]] }] },
-      squashStep("squashFront", false, -20),
-      squashStep("squashBack", true, 200),
-      craneCrease("creaseBack", true, 180),
-      cranePetal("petalOpen", true, 0, 0.5, 180, open),
-      cranePetal("petalFlatten", true, 0.5, 1, 212, close),
-      craneCrease("creaseFront", false, 360),
-      cranePetal("petalFront", false, 0, 1, 380, { lines: open.lines, arrows: [petalPath("B", 0.02, 0.95)] }, 3),
-      simple(narrowFront, 360),
-      simple(narrowBack, 540),
-      legStep("neckOpen", false, 0, 0.5, 400),
-      legStep("neckClose", false, 0.5, 1, 400),
-      legStep("tail", true, 0, 1, 320, 3),
-      headStep("head", 400),
-      ...INFLATE.built.map((step) => ({ ...step, turn: step.turn + 360, paper: INFLATE_PAPER })),
-    ]),
+    get built() {
+      joined = joined || build();
+      return joined;
+    },
   };
 })();
