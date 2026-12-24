@@ -207,6 +207,8 @@ const RABBIT = (() => {
     id: "rabbit",
     color: [0.97, 0.96, 0.93], // 体になる面
     backColor: [0.88, 0.42, 0.46], // はじめに見えている面(耳の内側)
+    // 柄は折り紙の表、はじめに見えている面だけに付ける。体は紙の裏なので無地
+    pattern: { name: "kanoko", onBack: true, strength: 0.42, place: ([x, y]) => [(x + 1) / 2, (y + 1) / 2] },
     light: [0.35, 0.45, 0.82], // 後半は右を向いた面が正面になるので、右上から照らす
     finishTurn: 40,
     finishTilt: -25,

@@ -411,6 +411,8 @@ const CRANE = (() => {
   return {
     id: "crane",
     color: PETAL.color,
+    // 紙の角が (±1, 0) と (0, ±1) にあるので、柄は45度回して紙の辺にそろえる
+    pattern: { name: "seigaiha", onBack: false, strength: 0.38, place: ([x, y]) => [(x + y + 1) / 2, (x - y + 1) / 2] },
     finishTurn: INFLATE.finishTurn + 360,
     finishTilt: INFLATE.finishTilt,
     get built() {

@@ -65,6 +65,8 @@ function sceneAt(time, turnOffset = 0, tiltOffset = 0) {
     color: MODEL.color,
     backColor: MODEL.backColor,
     light: MODEL.light,
+    pattern: MODEL.pattern,
+    paper: built.paper || built.faces.map((f) => f.paper),
     camera: {
       center: lerpPoint(from.center, to.center, move),
       distance: lerp(from.distance, to.distance, move),
@@ -303,6 +305,6 @@ function setupControls() {
   }
 }
 
-setupGL();
+setupGL(MODEL.pattern);
 setupControls();
 applyLocale();

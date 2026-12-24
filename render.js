@@ -7,18 +7,22 @@ const FOV = (28 * Math.PI) / 180;
 const GUIDE = "#d6402b";
 const BACKGROUND = "#e2dccd";
 const PAPER_BACK = [0.97, 0.96, 0.93];
+const VERTEX_SIZE = 11; // 1頂点の数値の個数(position 4 + color 3 + print 4)
+const NO_PRINT = [0, 0, 0, 0];
 
 const gl = Object.assign(document.createElement("canvas"), { width: WIDTH, height: HEIGHT })
   .getContext("webgl", { antialias: true, alpha: true, preserveDrawingBuffer: true });
 
-function setupGL() {
+// pattern: 題材の柄(pattern.js の名前)。なければ無地
+function setupGL(pattern) {
   if (!gl) throw new Error("このブラウザでは WebGL が使えません");
   const program = gl.createProgram();
   const shaders = [
-    [gl.VERTEX_SHADER, `attribute vec3 position; attribute vec3 color; varying vec3 c;
-      void main() { c = color; gl_Position = vec4(position, 1.0); }`],
-    [gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 c;
-      void main() { gl_FragColor = vec4(c, 1.0); }`],
+    [gl.VERTEX_SHADER, `attribute vec4 position; attribute vec3 color; attribute vec4 print;
+      varying vec3 c; varying vec4 p;
+      void main() { c = color; p = print; gl_Position = vec4(position.xyz * position.w, position.w); }`],
+    [gl.FRAGMENT_SHADER, `precision highp float; varying vec3 c; varying vec4 p; uniform sampler2D pattern;
+      void main() { gl_FragColor = vec4(mix(c, vec3(p.z), texture2D(pattern, p.xy).a * p.w), 1.0); }`],
   ];
   for (const [type, source] of shaders) {
     const shader = gl.createShader(type);
@@ -30,13 +34,31 @@ function setupGL() {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  ["position", "color"].forEach((name, i) => {
+  // position の w は奥行き。柄が遠近に合わせて正しく縮む
+  // print は [柄の横位置, 縦位置, 線の明るさ, 線の濃さ]。柄のない所は濃さ0
+  let offset = 0;
+  for (const [name, size] of [["position", 4], ["color", 3], ["print", 4]]) {
     const location = gl.getAttribLocation(program, name);
     gl.enableVertexAttribArray(location);
-    gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 24, i * 12);
-  });
+    gl.vertexAttribPointer(location, size, gl.FLOAT, false, VERTEX_SIZE * 4, offset * 4);
+    offset += size;
+  }
+  setupPattern(pattern);
   gl.enable(gl.DEPTH_TEST);
   gl.clearColor(0, 0, 0, 0);
+}
+
+function setupPattern(pattern) {
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  const blank = Object.assign(document.createElement("canvas"), { width: 1, height: 1 });
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pattern ? drawPattern(pattern.name) : blank);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // 斜めから見た面で柄がぼやけるのを防ぐ
+  const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
+  if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
 }
 
 // camera: { center: [x, y], distance, turn, tilt } 角度はラジアン
@@ -71,9 +93,12 @@ function toScreen(camera, point) {
 const LIGHT = [-0.35, 0.45, 0.82]; // 光の来る向き(左上の手前)
 
 // edges[面][辺] が false の輪郭は描かない(しなりを表すための区切りなど)
-function drawPaper(pose, camera, frontColor, edges, spacing = THICKNESS, backColor = PAPER_BACK, from = LIGHT) {
+function drawPaper(scene) {
+  const { pose, camera, edges, pattern, paper } = scene;
+  const { spacing = THICKNESS } = scene.built;
+  const { color: frontColor, backColor = PAPER_BACK, light: from = LIGHT } = scene;
   const data = [];
-  const push = (p, color) => data.push(...p, ...color);
+  const push = (p, w, color, print) => data.push(...p, w, ...color, ...print);
 
   pose.forEach((polygon, index) => {
     const view = polygon.map((p) => toView(camera, p));
@@ -94,11 +119,14 @@ function drawPaper(pose, camera, frontColor, edges, spacing = THICKNESS, backCol
     const facing = normal.reduce((s, v, i) => s - v * a[i], 0) > 0 ? 1 : -1;
     const base = facing > 0 ? backColor : frontColor;
     const light = from.reduce((s, v, i) => s + v * normal[i] * facing, 0);
-    const color = base.map((v) => v * (0.72 + 0.3 * Math.max(0, light)));
+    const shade = 0.72 + 0.3 * Math.max(0, light);
+    const color = base.map((v) => v * shade);
+    const printed = pattern && pattern.onBack === facing > 0;
+    const print = (k) => (printed ? [...pattern.place(paper[index][k]), shade, pattern.strength] : NO_PRINT);
 
     const ndc = view.map((p) => toNdc(camera, p));
     for (let i = 1; i < ndc.length - 1; i++) {
-      for (const k of [0, i, i + 1]) push(ndc[k], color);
+      for (const k of [0, i, i + 1]) push(ndc[k], -view[k][2], color, print(k));
     }
 
     // 輪郭: 重なりの間隔より少しだけ手前に置いた細い帯
@@ -115,14 +143,14 @@ function drawPaper(pose, camera, frontColor, edges, spacing = THICKNESS, backCol
       const oy = ((dx / len) * 1.6) / HEIGHT;
       const corner = (r, s) => [r[0] + s * ox, r[1] + s * oy, r[2]];
       for (const v of [corner(p, 1), corner(p, -1), corner(q, 1), corner(q, 1), corner(p, -1), corner(q, -1)]) {
-        push(v, edge);
+        push(v, 1, edge, NO_PRINT);
       }
     });
   });
 
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
-  gl.drawArrays(gl.TRIANGLES, 0, data.length / 6);
+  gl.drawArrays(gl.TRIANGLES, 0, data.length / VERTEX_SIZE);
 }
 
 function strokePath(ctx, points, dash) {
@@ -192,7 +220,7 @@ function drawGuides(ctx, built, camera, alpha) {
 function drawScene(ctx, scene) {
   ctx.fillStyle = BACKGROUND;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  drawPaper(scene.pose, scene.camera, scene.color, scene.edges, scene.built.spacing, scene.backColor, scene.light);
+  drawPaper(scene);
   ctx.drawImage(gl.canvas, 0, 0);
   if (scene.guideAlpha > 0) drawGuides(ctx, scene.built, scene.camera, scene.guideAlpha);
 }
