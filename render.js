@@ -68,8 +68,10 @@ function toScreen(camera, point) {
   return [((x + 1) / 2) * WIDTH, ((1 - y) / 2) * HEIGHT];
 }
 
+const LIGHT = [-0.35, 0.45, 0.82]; // 光の来る向き(左上の手前)
+
 // edges[面][辺] が false の輪郭は描かない(しなりを表すための区切りなど)
-function drawPaper(pose, camera, frontColor, edges, spacing = THICKNESS) {
+function drawPaper(pose, camera, frontColor, edges, spacing = THICKNESS, backColor = PAPER_BACK, from = LIGHT) {
   const data = [];
   const push = (p, color) => data.push(...p, ...color);
 
@@ -88,10 +90,10 @@ function drawPaper(pose, camera, frontColor, edges, spacing = THICKNESS) {
     }
     const length = Math.hypot(...normal);
     normal = normal.map((v) => v / length);
-    // 最初に見えているのが紙の裏(白)
+    // 最初に見えているのが紙の裏(ふつうは白)
     const facing = normal.reduce((s, v, i) => s - v * a[i], 0) > 0 ? 1 : -1;
-    const base = facing > 0 ? PAPER_BACK : frontColor;
-    const light = [-0.35, 0.45, 0.82].reduce((s, v, i) => s + v * normal[i] * facing, 0);
+    const base = facing > 0 ? backColor : frontColor;
+    const light = from.reduce((s, v, i) => s + v * normal[i] * facing, 0);
     const color = base.map((v) => v * (0.72 + 0.3 * Math.max(0, light)));
 
     const ndc = view.map((p) => toNdc(camera, p));
@@ -100,7 +102,7 @@ function drawPaper(pose, camera, frontColor, edges, spacing = THICKNESS) {
     }
 
     // 輪郭: 重なりの間隔より少しだけ手前に置いた細い帯
-    const edge = facing > 0 ? [0.45, 0.46, 0.48] : frontColor.map((v) => v * 0.4);
+    const edge = Math.min(...base) > 0.8 ? [0.45, 0.46, 0.48] : base.map((v) => v * 0.4);
     const lifted = view.map(([x, y, z]) => toNdc(camera, [x, y, z + spacing * 0.4]));
     lifted.forEach((p, i) => {
       if (edges && !edges[index][i]) return;
@@ -190,7 +192,7 @@ function drawGuides(ctx, built, camera, alpha) {
 function drawScene(ctx, scene) {
   ctx.fillStyle = BACKGROUND;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  drawPaper(scene.pose, scene.camera, scene.color, scene.edges, scene.built.spacing);
+  drawPaper(scene.pose, scene.camera, scene.color, scene.edges, scene.built.spacing, scene.backColor, scene.light);
   ctx.drawImage(gl.canvas, 0, 0);
   if (scene.guideAlpha > 0) drawGuides(ctx, scene.built, scene.camera, scene.guideAlpha);
 }

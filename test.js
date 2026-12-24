@@ -13,6 +13,8 @@ ${load("inflate-mesh.js")}
 ${load("inflate-data.js")}
 ${load("inflate.js")}
 ${load("crane.js")}
+${load("rabbit-finish.js")}
+${load("rabbit.js")}
   ({ model: KABUTO, steps: buildModel(KABUTO), THICKNESS, area2, paperToFlat, buildModel })`);
 
 const dist = (p, q) => Math.hypot(...p.map((v, i) => v - q[i]));
@@ -387,13 +389,117 @@ for (let i = 1; i < 1000; i++) {
 }
 console.log(`OK: 折り鶴 ${crane.steps.length}手順 (つなぎ目でならしたずれ 最大${seam.toFixed(3)}, 描画での伸び 最大${craneStretch.toFixed(4)}, 背の離れ 最大${spine.toFixed(4)})`);
 
+// ---- うさぎ ----
+const rabbit = vm.runInThisContext("RABBIT");
+let rabbitGap = 0;
+const rabbitFlat = rabbit.built.filter((s) => !rabbit.finish.steps.includes(s));
+rabbitFlat.forEach((step, n) => {
+  const name = `うさぎ ${n + 1}(${step.id})`;
+  assert(Math.abs(step.faces.reduce((s, f) => s + area2(f.paper), 0) - 4) < 1e-9, `${name}: 紙の面積が変わった`);
+  const layers = Math.max(...[...step.faces, ...step.endFaces].map((f) => f.layer)) + 2;
+  let previous = null;
+  for (let i = 0; i <= 100; i++) {
+    const pose = poseStepAt(step, i / 100);
+    const places = new Map();
+    step.faces.forEach((f, a) => f.paper.forEach((p, k) => {
+      const m = (k + 1) % f.paper.length;
+      assert(Math.abs(dist(p, f.paper[m]) - dist(pose[a][k], pose[a][m])) < 1e-6, `${name}: 紙が伸びた`);
+      const key = pointKey(p);
+      if (!places.has(key)) places.set(key, pose[a][k]);
+      const gap = dist(places.get(key), pose[a][k]);
+      rabbitGap = Math.max(rabbitGap, gap);
+      assert(gap <= layers * 2 * THICKNESS, `${name}: 紙が破れた (${gap})`);
+    }));
+    if (previous) pose.flat().forEach((p, k) => assert(dist(p, previous[k]) < 0.2, `${name}: 動きが飛んだ`));
+    previous = pose.flat();
+  }
+  // 次の手順は、終わりの形から始まる
+  const end = poseStepAt(step, 1);
+  step.endFaces.forEach((f, a) => f.flat.forEach((p, k) =>
+    assert(dist([...p, f.layer * THICKNESS], end[a][k]) < 1e-6, `${name}: 終わりの形が次の手順と合わない`)));
+});
+// 厚みなしの形で、面どうしが突き抜けない
+for (const id of ["squash", "flip"]) {
+  const step = rabbit.built.find((s) => s.id === id);
+  for (let i = 1; i < 300; i++) {
+    const pose = step.pose(i / 300, 0);
+    pose.forEach((a, m) => pose.forEach((b, n) => m !== n && a.forEach((p, k) =>
+      assert(!pierces(p, a[(k + 1) % a.length], b), `うさぎ ${id} t=${i / 300}: 紙が突き抜けた`))));
+  }
+}
+const rabbitAt = (id, p) => rabbit.built.find((s) => s.id === id).endFaces.map((f) => paperToFlat(f, p)).find(Boolean);
+near(rabbitAt("squash", [-1, -1]), [0, 0]);
+near(rabbitAt("flip", [1, -1]), [0, -1]);
+near(rabbitAt("flip", [0, -1]), [0, 0]);
+near(rabbitAt("ears", [-0.5, -0.5]), [0, Math.SQRT1_2 - 1]);
+near(rabbitAt("bodyDown", [0, 1]), [0, 2 * (Math.SQRT1_2 - 1) - 1]);
+
+// 後半: 半分に折ってから完成まで。前の手順の終わりから続いていて、伸びない・破れない・突き抜けない
+let rabbitFinishGap = 0;
+let rabbitLast = null;
+rabbit.finish.steps.forEach((step) => {
+  const name = `うさぎ ${step.id}`;
+  const { faces } = step;
+  const isHalf = step.id === "half"; // 重なりの間隔を詰めながら折るので、わずかに伸びる
+  assert(Math.abs(faces.reduce((s, f) => s + area2(f.paper), 0) - 4) < 1e-9, `${name}: 紙の面積が変わった`);
+  let previous = rabbitLast;
+  const parts = 80;
+  for (let i = 0; i <= parts; i++) {
+    const drawn = step.pose(i / parts);
+    const thin = isHalf ? drawn : step.pose(i / parts, 0);
+    const places = new Map();
+    faces.forEach((f, a) => f.paper.forEach((p, k) => {
+      assert(drawn[a][k].every(Number.isFinite), `${name}: 位置が計算できない`);
+      const m = (k + 1) % f.paper.length;
+      const stretch = Math.abs(dist(p, f.paper[m]) - dist(thin[a][k], thin[a][m]));
+      assert(stretch < (isHalf ? 0.004 : 1e-6), `${name}: 紙が伸びた (${stretch})`);
+      const key = pointKey(p);
+      if (!places.has(key)) places.set(key, [drawn[a][k], thin[a][k]]);
+      const [d, t] = places.get(key);
+      if (!isHalf) {
+        rabbitFinishGap = Math.max(rabbitFinishGap, dist(d, drawn[a][k]));
+        assert(dist(t, thin[a][k]) < 1e-6, `${name}: 紙が破れた`);
+      }
+    }));
+    const points = drawn.flat();
+    const limit = i === 0 ? 1e-6 : 0.12;
+    if (previous) points.forEach((p, k) => assert(dist(p, previous[k]) < limit, `${name}: 動きが飛んだ t=${i / parts}`));
+    previous = points;
+
+    if (isHalf || i === 0 || i === parts) continue;
+    const boxes = thin.map((poly) => [0, 1, 2].map((k) =>
+      [Math.min(...poly.map((p) => p[k])), Math.max(...poly.map((p) => p[k]))]));
+    thin.forEach((a, m) => {
+      // 左右の半分は、背の平面を越えない
+      if (faces[m].side > 0) a.forEach((p) => assert(p[2] > -1e-6, `${name}: 左右がぶつかった t=${i / parts}`));
+      thin.forEach((b, n) => {
+        if (m === n || boxes[m].some(([lo, hi], k) => hi < boxes[n][k][0] - 1e-9 || boxes[n][k][1] < lo - 1e-9)) return;
+        a.forEach((p, k) => assert(!pierces(p, a[(k + 1) % a.length], b), `${name} t=${i / parts}: 紙が突き抜けた`));
+      });
+    });
+  }
+  rabbitLast = previous;
+});
+assert(rabbitFinishGap < 0.02, `うさぎ: 重なりの間隔が広すぎる (${rabbitFinishGap})`);
+{
+  // 半分に折り始める形は、前半の終わりの形と同じ
+  const from = rabbitFlat.at(-1).endFaces;
+  const [first] = rabbit.finish.steps;
+  const pose = first.pose(0);
+  first.faces.forEach((f, a) => f.paper.forEach((p, k) => {
+    const places = from.map((g) => [paperToFlat(g, p), g.layer]).filter(([q]) => q);
+    assert(places.some(([q, layer]) => dist([...q, layer * THICKNESS], pose[a][k]) < 1e-6), "うさぎ: 前半と後半がつながらない");
+  }));
+}
+console.log(`OK: うさぎ ${rabbit.built.length}手順 (伸び・突き抜けなし, 重なりによる間隔 平らな手順で最大${rabbitGap.toFixed(4)}, 後半は最大${rabbitFinishGap.toFixed(4)})`);
+
 // ---- 多国語対応 ----
 const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load(`locales/${l}.js`)).join("\n")}
   ({ LOCALES })`);
 const keys = (value, path = "") => typeof value === "string" ? [path]
   : Object.keys(value).flatMap((k) => keys(value[k], `${path}/${k}`)).sort();
 const stepIds = vm.runInThisContext(
-  "Object.fromEntries([KABUTO, PETAL, REVERSE, INFLATE, CRANE].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
+  "Object.fromEntries([KABUTO, PETAL, REVERSE, INFLATE, CRANE, RABBIT].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
 for (const [lang, texts] of Object.entries(locales)) {
   assert.deepStrictEqual(keys(texts), keys(locales.ja), `${lang}: ja と項目が違う`);
   assert(!JSON.stringify(texts).includes('""'), `${lang}: 空の文がある`);
