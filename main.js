@@ -3,17 +3,20 @@
 
 // index.html?model=petal&lang=en のように、題材と言語を指定できる
 const params = new URLSearchParams(location.search);
-const MODEL = [KABUTO, PETAL, REVERSE, INFLATE].find((m) => m.id === params.get("model")) || KABUTO;
+const MODEL = [KABUTO, PETAL, REVERSE, INFLATE, CRANE].find((m) => m.id === params.get("model")) || KABUTO;
 const STEPS = buildModel(MODEL);
 
 // 1手順の時間割(秒)
 const GUIDE_START = 0.8; // ここまでに視点を移す
 const FOLD_START = 1.9;
 const FOLD_END = 3.5;
-const STEP_TIME = 4;
+const HOLD_TIME = 0.5; // 折り終えてから次の手順まで
 const STILL_TIME = 1.5; // 静止画に使う時刻
 const FINISH_TIME = 3.5;
-const TOTAL = STEPS.length * STEP_TIME + FINISH_TIME;
+// 複雑な手順は foldTime(秒)でゆっくり動かせる
+const foldEnd = (step) => FOLD_START + (step.foldTime || FOLD_END - FOLD_START);
+const STARTS = STEPS.reduce((list, s) => [...list, list.at(-1) + foldEnd(s) + HOLD_TIME], [0]); // 最後は完成の場面
+const TOTAL = STARTS.at(-1) + FINISH_TIME;
 const FPS = 30;
 const DEFAULT_TILT = 32;
 
@@ -25,8 +28,8 @@ const state = { time: STILL_TIME, playing: false, recording: false, turn: 0, til
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const smooth = (t) => clamp01(t) ** 2 * (3 - 2 * clamp01(t));
 const radians = (deg) => (deg * Math.PI) / 180;
-const stillTime = (index) => (index < STEPS.length ? index * STEP_TIME + STILL_TIME : TOTAL);
-const stepIndex = (time) => Math.min(STEPS.length, Math.floor(time / STEP_TIME));
+const stillTime = (index) => (index < STEPS.length ? STARTS[index] + STILL_TIME : TOTAL);
+const stepIndex = (time) => STARTS.findLastIndex((start) => time >= start);
 
 // 面の集まりがちょうど収まる視点
 function frameFaces(faces) {
@@ -41,10 +44,10 @@ const frames = [...STEPS.map((s) => frameFaces(s.bounds || s.faces)), frameFaces
 
 function sceneAt(time, turnOffset = 0, tiltOffset = 0) {
   const index = stepIndex(time);
-  const local = time - index * STEP_TIME;
+  const local = time - STARTS[index];
   const finished = index === STEPS.length;
   const built = STEPS[finished ? index - 1 : index];
-  const fold = finished ? 1 : smooth((local - FOLD_START) / (FOLD_END - FOLD_START));
+  const fold = finished ? 1 : smooth((local - FOLD_START) / (foldEnd(built) - FOLD_START));
 
   const previousTurn = index > 0 ? STEPS[index - 1].turn || 0 : MODEL.startTurn || 0;
   const turn = finished ? MODEL.finishTurn : built.turn || 0;
@@ -116,10 +119,10 @@ function applyLocale() {
 
 // 動画用の字幕(WebVTT)。各字幕の名前は、対応する静止画のファイル名と同じ
 function makeSubtitles() {
-  const stamp = (time) => new Date(time * 1000).toISOString().slice(11, 23);
+  const stamp = (time) => new Date(Math.round(time * 1000)).toISOString().slice(11, 23);
   const cues = [...STEPS, null].map((_, i) => {
-    const end = i < STEPS.length ? (i + 1) * STEP_TIME : TOTAL;
-    return `${fileId(i)}\n${stamp(i * STEP_TIME)} --> ${stamp(end)}\n${stepText(i)}\n`;
+    const end = i < STEPS.length ? STARTS[i + 1] : TOTAL;
+    return `${fileId(i)}\n${stamp(STARTS[i])} --> ${stamp(end)}\n${stepText(i)}\n`;
   });
   return `WEBVTT\n\n${cues.join("\n")}`;
 }

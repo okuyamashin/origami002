@@ -80,3 +80,20 @@ function buildInflateMesh() {
   }
   return { vertices, triangles };
 }
+
+// 首と尾の各頂点が、重なったうちのいちばん内側の紙のどこにあるか(3頂点と重み)。首と尾以外は null
+function neckSheets(vertices, triangles) {
+  return vertices.map(({ flat: p }, i) => {
+    if (!triangles.some((t) => t.neck && t.ids.includes(i))) return null;
+    let best = null;
+    for (const t of triangles) {
+      if (!t.neck) continue;
+      const [a, b, c] = t.ids.map((k) => vertices[k].flat);
+      const d = cross2(a, b, c);
+      const weights = [cross2(b, c, p) / d, cross2(c, a, p) / d, cross2(a, b, p) / d];
+      const inside = Math.min(...weights);
+      if (inside > -1e-6 && (!best || t.ply < best.ply)) best = { ply: t.ply, ids: t.ids, weights };
+    }
+    return best;
+  });
+}

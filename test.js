@@ -12,6 +12,7 @@ ${load("reverse.js")}
 ${load("inflate-mesh.js")}
 ${load("inflate-data.js")}
 ${load("inflate.js")}
+${load("crane.js")}
   ({ model: KABUTO, steps: buildModel(KABUTO), THICKNESS, area2, paperToFlat, buildModel })`);
 
 const dist = (p, q) => Math.hypot(...p.map((v, i) => v - q[i]));
@@ -222,11 +223,23 @@ let worst = 0;
 let average = 0;
 let deepest = 0;
 let jump = 0;
+let tear = 0;
 inflate.frames.forEach((frame, n) => {
   const t = n / (inflate.frames.length - 1);
   const points = inflate.inflatedAt(t);
   const whole = inflate.assemble(points, 0);
   const list = strains(whole);
+  const places = new Map(); // 開いた紙の同じ点は、離れない
+  whole.forEach((poly, m) => {
+    const quarterIndex = Math.floor(m / inflate.triangles.length);
+    const [sx, sy] = [[1, 1], [-1, 1], [1, -1], [-1, -1]][quarterIndex];
+    const { ids } = inflate.triangles[m % inflate.triangles.length];
+    (sx * sy > 0 ? ids : [...ids].reverse()).forEach((id, k) => {
+      const key = [sheet[id][0] * sx, sheet[id][1] * sy].map((v) => Math.round(v * 1e5)).join();
+      if (!places.has(key)) places.set(key, poly[k]);
+      tear = Math.max(tear, dist(places.get(key), poly[k]));
+    });
+  });
   worst = Math.max(worst, ...list.map(Math.abs));
   average = Math.max(average, Math.sqrt(list.reduce((s, v) => s + v * v, 0) / list.length));
   if (n) jump = Math.max(jump, ...frame.map((v, i) => Math.abs(v - inflate.frames[n - 1][i])));
@@ -248,8 +261,83 @@ const widest = Math.max(...puffed.filter((_, i) => inflate.vertices[i].flat[1] <
 assert(worst < 0.03, `仕上げ: 紙が ${(worst * 100).toFixed(2)}% 伸び縮みした`);
 assert(deepest < 0.025, `仕上げ: 紙が ${deepest.toFixed(4)} 食い込んだ`);
 assert(jump < 0.01, `仕上げ: 1コマで ${jump.toFixed(3)} 動いた`);
-assert(widest > 0.1, "仕上げ: 胴がふくらんでいない");
-console.log(`OK: 仕上げ (伸び 最大${(worst * 100).toFixed(2)}% 平均${(average * 100).toFixed(2)}%, 食い込み 最大${deepest.toFixed(4)}, 1コマの動き 最大${jump.toFixed(3)}, 胴の厚み ${(widest * 2).toFixed(3)})`);
+assert(tear < 0.01, `仕上げ: 紙が ${tear.toFixed(4)} 破れた`);
+assert(widest > 0.07, "仕上げ: 胴がふくらんでいない");
+console.log(`OK: 仕上げ (伸び 最大${(worst * 100).toFixed(2)}% 平均${(average * 100).toFixed(2)}%, 食い込み 最大${deepest.toFixed(4)}, 紙の離れ 最大${tear.toFixed(4)}, 1コマの動き 最大${jump.toFixed(3)}, 胴の厚み ${(widest * 2).toFixed(3)})`);
+
+// ---- 折り鶴(全工程) ----
+const crane = vm.runInThisContext(
+  "({ steps: CRANE.built, squash: squashPose, head: (t) => reverseCurve(t, HEAD_FOLD), simulated: INFLATE.built.map((s) => s.id) })");
+const pointKey = (p) => p.map((v) => Math.round(v * 1e5)).join();
+let seam = 0;
+let craneStretch = 0;
+crane.steps.forEach((step, n) => {
+  const name = `折り鶴 ${n + 1}(${step.id})`;
+  const area = step.paper.reduce((s, p) => s + area2(p), 0);
+  assert(Math.abs(area - 2) < 1e-5, `${name}: 紙の面積が ${area}`);
+  assert(step.paper.every((p) => area2(p) > 0), `${name}: 紙の表裏が逆の面がある`);
+  if (step.shift) seam = Math.max(seam, ...step.shift.flat().map((v) => Math.hypot(...v)));
+
+  // 同じ紙の点は、いつも(厚みを除いて)同じ場所にある
+  const groups = new Map();
+  step.paper.forEach((poly, a) => poly.forEach((p, k) => {
+    const key = pointKey(p);
+    groups.set(key, [...(groups.get(key) || []), [a, k]]);
+  }));
+  const simulated = crane.simulated.includes(step.id); // 仕上げの伸びは、上で別に確かめている
+  for (let i = 0; i <= 40; i++) {
+    const drawn = step.pose(i / 40);
+    const exact = step.exact(i / 40, 0);
+    assert(drawn.flat(2).every(Number.isFinite), `${name}: 位置が決まらない`);
+    step.paper.forEach((poly, a) => poly.forEach((p, k) => {
+      const next = (k + 1) % poly.length;
+      const length = dist(p, poly[next]);
+      const error = Math.abs(dist(drawn[a][k], drawn[a][next]) - length);
+      craneStretch = Math.max(craneStretch, error);
+      if (!simulated) assert(Math.abs(dist(exact[a][k], exact[a][next]) - length) < 1e-6, `${name}: 紙が伸びた`);
+    }));
+    for (const [[a, k], ...others] of groups.values()) for (const [b, m] of others) {
+      assert(dist(exact[a][k], exact[b][m]) < 0.03, `${name}: 紙が破れた`);
+    }
+  }
+
+  // 前の手順の終わりと、紙のどの点も同じ場所から始まる
+  if (n > 0) {
+    const before = new Map();
+    const end = crane.steps[n - 1].pose(1);
+    crane.steps[n - 1].paper.forEach((poly, a) => poly.forEach((p, k) => {
+      const key = pointKey(p);
+      before.set(key, [...(before.get(key) || []), end[a][k]]);
+    }));
+    let shared = 0;
+    const start = step.pose(0);
+    step.paper.forEach((poly, a) => poly.forEach((p, k) => {
+      const found = before.get(pointKey(p));
+      if (!found) return;
+      shared++;
+      assert(Math.min(...found.map((q) => dist(q, start[a][k]))) < 1e-4, `${name}: 前の手順とつながっていない`);
+    }));
+    assert(shared >= 8, `${name}: つなぎ目を確かめる点が足りない`);
+  }
+});
+assert(seam < 0.03, `折り鶴: つなぎ目のずれが大きい (${seam})`);
+assert(craneStretch < 0.006, `折り鶴: 描画での伸びが大きい (${craneStretch})`);
+
+// 袋をひらいてつぶす間、面どうしが突き抜けない
+for (let i = 1; i < 300; i++) for (const [front, back] of [[i / 300, 0], [1, i / 300]]) {
+  const pose = crane.squash(front, back, 0);
+  pose.forEach((a, m) => pose.forEach((b, n) => m !== n && a.forEach((p, k) =>
+    assert(!pierces(p, a[(k + 1) % a.length], b), `折り鶴: 袋をつぶすとき突き抜けた (${front}, ${back})`))));
+}
+// 頭の中割り折りの途中で、すり抜けない
+for (let i = 1; i < 1000; i++) {
+  const curve = crane.head(i / 1000);
+  curve.forEach((p) => assert(p[2] > -1e-9, `折り鶴: 頭の前後の紙がすり抜けた (${i / 1000})`));
+  for (let j = 0; j < curve.length - 1; j++) for (let k = j + 2; k < curve.length - 1; k++) {
+    assert(!arcsCross(curve[j], curve[j + 1], curve[k], curve[k + 1]), `折り鶴: 頭が首をすり抜けた (${i / 1000})`);
+  }
+}
+console.log(`OK: 折り鶴 ${crane.steps.length}手順 (つなぎ目でならしたずれ 最大${seam.toFixed(3)}, 描画での伸び 最大${craneStretch.toFixed(4)})`);
 
 // ---- 多国語対応 ----
 const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load(`locales/${l}.js`)).join("\n")}
@@ -257,7 +345,7 @@ const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load
 const keys = (value, path = "") => typeof value === "string" ? [path]
   : Object.keys(value).flatMap((k) => keys(value[k], `${path}/${k}`)).sort();
 const stepIds = vm.runInThisContext(
-  "Object.fromEntries([KABUTO, PETAL, REVERSE, INFLATE].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
+  "Object.fromEntries([KABUTO, PETAL, REVERSE, INFLATE, CRANE].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
 for (const [lang, texts] of Object.entries(locales)) {
   assert.deepStrictEqual(keys(texts), keys(locales.ja), `${lang}: ja と項目が違う`);
   assert(!JSON.stringify(texts).includes('""'), `${lang}: 空の文がある`);

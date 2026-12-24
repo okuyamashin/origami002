@@ -31,19 +31,7 @@ const INFLATE = (() => {
 
   // 首と尾は、重なった紙が1つの束としてしなると考え、いちばん内側の紙の面にそろえる。
   // 裏返ると重なり順が逆になるので、計算で付いた紙どうしの隙間は使えない
-  const neckSheet = vertices.map(({ flat: p }, i) => {
-    if (!triangles.some((t) => t.neck && t.ids.includes(i))) return null;
-    let best = null;
-    for (const t of triangles) {
-      if (!t.neck) continue;
-      const [a, b, c] = t.ids.map((k) => vertices[k].flat);
-      const d = cross2(a, b, c);
-      const weights = [cross2(b, c, p) / d, cross2(c, a, p) / d, cross2(a, b, p) / d];
-      const inside = Math.min(...weights);
-      if (inside > -1e-6 && (!best || t.ply < best.ply)) best = { ply: t.ply, ids: t.ids, weights };
-    }
-    return best;
-  });
+  const neckSheet = neckSheets(vertices, triangles);
   const bundled = (points) => points.map((p, i) => (neckSheet[i]
     ? [0, 1, 2].map((k) => neckSheet[i].ids.reduce((s, n, m) => s + points[n][k] * neckSheet[i].weights[m], 0)) : p));
 

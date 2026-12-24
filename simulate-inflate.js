@@ -9,18 +9,19 @@ const fs = require("fs");
 const vm = require("vm");
 
 const load = (name) => fs.readFileSync(`${__dirname}/${name}`, "utf8");
-const { mesh, WING_Y, WING_OPEN, REVERSE_V, P, NECK_LINE, HEAD_LINE, lineDistance, area2 } = vm.runInThisContext(
+const { mesh, neckSheets, WING_Y, WING_OPEN, REVERSE_V, P, NECK_LINE, HEAD_LINE, lineDistance, area2 } = vm.runInThisContext(
   `${["fold.js", "petal.js", "reverse.js", "inflate-mesh.js"].map(load).join("\n")}
-  ({ mesh: buildInflateMesh(), WING_Y, WING_OPEN, REVERSE_V, P, NECK_LINE, HEAD_LINE, lineDistance, area2 })`);
+  ({ mesh: buildInflateMesh(), neckSheets, WING_Y, WING_OPEN, REVERSE_V, P, NECK_LINE, HEAD_LINE, lineDistance, area2 })`);
 
 const options = {
   open: 0, // 羽の始まりの角度(度)。0 なら inflate-mesh.js の WING_OPEN
-  frames: 24, iterations: 50, out: "inflate-data.js",
-  pull: 0.102, // 羽の付け根を引く距離。0.11 を超えると紙が急に動き、伸びとすり抜けが増える
-  level: 0.02, lift: 0.04, // 羽先を引く強さと、付け根からの高さ
-  stretch: 2, bend: 0.001, // 伸びにくさ、曲がりにくさ
+  frames: 20, iterations: 50, out: "inflate-data.js",
+  pull: 0.085, // 羽の付け根を引く距離。0.085 を超えると紙が急に動き、伸びとすり抜けが増える
+  level: 0.02, lift: 0.02, // 羽先を引く強さと、付け根からの高さ
+  stretch: 2.5, bend: 0.002, // 伸びにくさ、曲がりにくさ
   wing: 15, stem: 30, // 羽と、首・尾の曲がりにくさ(1枚の紙の何倍か)
-  crease: 0.002, neck: 0.02, hinge: 0.0005, close: 0.1, // 折り目を保つ強さ(全体、首と尾、羽の付け根、首の前後)
+  crease: 0.002, neck: 0.005, hinge: 0.0005, close: 0.05, // 折り目を保つ強さ(全体、首と尾、羽の付け根、首の前後)
+  bundle: 3, // 首と尾の重なった紙を1つの束に保つ強さ。中割り折りの折り目では、紙が離れられない
   contact: 2, margin: 0.0015, // すり抜けを防ぐ強さと余裕
 };
 for (const arg of process.argv.slice(2)) {
@@ -55,6 +56,7 @@ triangles.forEach((t, n) => t.ids.forEach((a, k) => {
 }));
 const flatSign = (t) => Math.sign(area2(t.ids.map((i) => vertices[i].flat)));
 
+const sheets = neckSheets(vertices, triangles);
 const springs = [];
 const bends = [];
 for (const { ends: [a, b], sides } of edges.values()) {
@@ -203,6 +205,14 @@ function residuals(p, pull, state, emit) {
   emit(options.level * (p[wingTip * 3 + 1] - p[hinge * 3 + 1] - options.lift * (pull / options.pull)),
     [[wingTip, [0, options.level, 0]], [hinge, [0, -options.level, 0]]]);
   // 首と尾は、折り目のくせで閉じたままでいようとする
+  sheets.forEach((sheet, i) => {
+    if (!sheet || sheet.ids.includes(i)) return;
+    for (let k = 0; k < 3; k++) {
+      const unit = (v) => [0, 1, 2].map((a) => (a === k ? v * options.bundle : 0));
+      const gap = p[i * 3 + k] - sheet.ids.reduce((s, n, m) => s + p[n * 3 + k] * sheet.weights[m], 0);
+      emit(gap * options.bundle, [[i, unit(1)], ...sheet.ids.map((n, m) => [n, unit(-sheet.weights[m])])]);
+    }
+  });
   for (const i of neckVertices) emit(options.close * p[i * 3 + 2], [[i, [0, 0, options.close]]]);
 }
 

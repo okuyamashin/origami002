@@ -12,9 +12,15 @@ const REVERSE_V = -0.36; // V の高さ
 const TIP_ANGLE = (67.5 * Math.PI) / 180; // 折り線と先の背のなす角。先はこの2倍回る
 const BODY_ANGLE = Math.PI - TIP_ANGLE;
 const BODY_PARTS = 15;
-const BENT_RAYS = 4; // 胴の曲がりは、背に近いこの本数の境目に分ける
 const TIP_PARTS = 10;
 const MAX_BEND = 0.9; // いちばん開いたときの、胴の曲がりの合計(ラジアン)
+// 中割り折り1回分の形。首と尾は NECK_FOLD、頭は別の値を使う(crane.js)
+const NECK_FOLD = {
+  v: REVERSE_V,
+  tipAngle: TIP_ANGLE,
+  bent: [1, 2, 3, 4], // 胴の曲がりを分ける境目(背に近い順の番号)
+  maxBend: MAX_BEND,
+};
 const PLY = 0.0013; // この形は重なりが多いので、間隔を狭くする
 
 const normalize = (v) => v.map((x) => x / Math.hypot(...v));
@@ -30,13 +36,13 @@ function rotateVector(v, axis, angle) {
 
 // 胴の曲線: u から平面にそって出発し、合計 bend だけ手前へ曲がる折れ線。
 // 曲がりを背の近くに集めて、裏返った先が胴の内側に収まるようにする
-function bodyCurve(bend) {
-  const step = BODY_ANGLE / BODY_PARTS;
+function bodyCurve(bend, fold) {
+  const step = (Math.PI - fold.tipAngle) / BODY_PARTS;
   let q = [0, 1, 0];
   let tangent = [-1, 0, 0];
   const points = [q];
   for (let i = 0; i < BODY_PARTS; i++) {
-    if (i > 0 && i <= BENT_RAYS) tangent = rotateVector(tangent, q, bend / BENT_RAYS);
+    if (fold.bent.includes(i)) tangent = rotateVector(tangent, q, bend / fold.bent.length);
     const next = addScaled(q, Math.cos(step), tangent, Math.sin(step));
     tangent = addScaled(tangent, Math.cos(step), q, -Math.sin(step));
     q = next;
@@ -47,11 +53,11 @@ function bodyCurve(bend) {
 
 // 先の曲線: a から e まで、1区画の角度を保ったまま、円弧にそってふくらむ折れ線。
 // 裏返る途中で先が胴を突き抜けないよう、a から e へ進む向きに対して常に同じ側へふくらませる
-function tipCurve(a, e) {
-  const half = TIP_ANGLE / TIP_PARTS / 2;
+function tipCurve(a, e, tipAngle) {
+  const half = tipAngle / TIP_PARTS / 2;
   const chord = Math.acos(Math.min(1, dot(a, e)));
   const target = Math.sin(chord / 2) / Math.sin(half);
-  let low = TIP_ANGLE; // 円弧の中心角
+  let low = tipAngle; // 円弧の中心角
   let high = 2 * Math.PI;
   for (let i = 0; i < 60; i++) {
     const mid = (low + high) / 2;
@@ -82,22 +88,23 @@ const ease = (t) => t * t * (3 - 2 * t);
 
 // 進み具合 t での手前半分の曲線。
 //   〜0.3: 前後をひらく   〜0.7: 開いたまま、先がしなって裏返る   〜1: 閉じる
-function reverseCurve(t) {
-  const bend = MAX_BEND * ease(Math.min(1, t / 0.3, (1 - t) / 0.3));
-  const body = bodyCurve(bend);
+function reverseCurve(t, fold = NECK_FOLD) {
+  const bend = fold.maxBend * ease(Math.min(1, t / 0.3, (1 - t) / 0.3));
+  const body = bodyCurve(bend, fold);
   const c = body.at(-1);
   // 先の紙がぴんと張るときの r の向きは2つある(折る前の側と、裏返った側)
   const center = Math.atan2(-c[0], -c[1]);
-  const spread = Math.acos(Math.min(1, Math.cos(TIP_ANGLE) / Math.hypot(c[0], c[1])));
+  const spread = Math.acos(Math.min(1, Math.cos(fold.tipAngle) / Math.hypot(c[0], c[1])));
   const pass = ease(Math.min(1, Math.max(0, (t - 0.3) / 0.4)));
   const angle = center + spread * (2 * pass - 1);
   const r = [-Math.sin(angle), -Math.cos(angle), 0];
-  return [...body, ...tipCurve(c, r).slice(1)];
+  return [...body, ...tipCurve(c, r, fold.tipAngle).slice(1)];
 }
 
 // ---- 始まりの形: 鶴の基本形から、脚を細く折ったところ ----
 
-function narrowedBirdBase() {
+// 前後とも花弁折りを終えた形
+function birdBase() {
   const flat = petalPositions(1);
   const layers = [1, 1, 4, 4, 2, 3, 4, 4];
   const half = (back) => PETAL_FACES.slice(3).map(({ names }, i) => {
@@ -109,26 +116,34 @@ function narrowedBirdBase() {
     }
     return face;
   });
+  return [...half(false), ...half(true)];
+}
+
+// 脚の両側を中心に合わせて細く折る手順(手前 / 奥)
+function narrowStep(back) {
   const slope = Math.tan(Math.PI / 16);
-  const narrow = (back) => ({
+  return {
     id: back ? "narrowBack" : "narrowFront",
     back,
     folds: [-1, 1].map((side) => ({
       line: [[0, -1], [side * slope, 0]],
       grab: [-side * P, back ? P : -P],
     })),
-  });
-  const front = buildStep([...half(false), ...half(true)], narrow(false)).endFaces;
-  return buildStep(front, narrow(true)).endFaces;
+  };
+}
+
+function narrowedBirdBase() {
+  return buildStep(buildStep(birdBase(), narrowStep(false)).endFaces, narrowStep(true)).endFaces;
 }
 
 // ---- 紙を区画に切り分ける ----
 
 const flatRay = (angle) => [-Math.sin(angle), Math.cos(angle)];
-const RAY_ANGLES = [
-  ...Array.from({ length: BODY_PARTS }, (_, i) => (BODY_ANGLE * i) / BODY_PARTS),
-  ...Array.from({ length: TIP_PARTS + 1 }, (_, i) => BODY_ANGLE + (TIP_ANGLE * i) / TIP_PARTS),
+const foldRays = (tipAngle, bodyAngle = Math.PI - tipAngle) => [
+  ...Array.from({ length: BODY_PARTS }, (_, i) => (bodyAngle * i) / BODY_PARTS),
+  ...Array.from({ length: TIP_PARTS + 1 }, (_, i) => bodyAngle + (tipAngle * i) / TIP_PARTS),
 ];
+const RAY_ANGLES = foldRays(TIP_ANGLE);
 
 function cutIntoParts() {
   const base = narrowedBirdBase();
@@ -171,18 +186,18 @@ const isTip = (f) => f.part !== null && f.part >= BODY_PARTS;
 const TIP_PLIES = Math.max(...REVERSE_PARTS.filter(isTip).map((f) => f.ply)) + 0.5;
 
 // 平らな状態の点を、区画 part の板にのせて3Dへ移す
-function placePoint(p, part, curve) {
+function placePoint(p, part, curve, v = REVERSE_V, rays = RAY_ANGLES) {
   const x = p[0];
-  const y = p[1] - REVERSE_V;
-  const [a, b] = [flatRay(RAY_ANGLES[part]), flatRay(RAY_ANGLES[part + 1])];
+  const y = p[1] - v;
+  const [a, b] = [flatRay(rays[part]), flatRay(rays[part + 1])];
   const d = a[0] * b[1] - a[1] * b[0];
   const s = (x * b[1] - y * b[0]) / d;
   const w = (a[0] * y - a[1] * x) / d;
   return { s, w, point: addScaled(curve[part], s, curve[part + 1], w) };
 }
 
-function reversePose(t, thickness = PLY) {
-  const curve = reverseCurve(t);
+// 曲線 curve にそって紙を曲げ、中心から offset だけ離れた点の位置を返す関数を作る
+function coneMap(curve, v = REVERSE_V, rays = RAY_ANGLES) {
   const facet = curve.slice(1).map((q, i) => normalize(cross3(q, curve[i])).map((v) => -v));
   // 重なりをずらす向き。なめらかにしなる所では隣の区画と平均し、折り線では分ける
   const normalAt = (part, ray) => {
@@ -190,18 +205,26 @@ function reversePose(t, thickness = PLY) {
     const joined = other >= 0 && other < facet.length && (other < BODY_PARTS) === (part < BODY_PARTS);
     return joined ? normalize(addScaled(facet[part], 1, facet[other], 1)) : facet[part];
   };
-  // 裏返った先が入るぶん、前後の紙の間隔を広げる
-  const gap = TIP_PLIES * thickness * ease(Math.min(1, Math.max(0, (t - 0.3) / 0.4)));
+  return (p, part, offset) => {
+    const { s, w, point: q } = placePoint(p, part, curve, v, rays);
+    const normal = s + w < 1e-6 ? facet[part]
+      : normalize(addScaled(normalAt(part, part), Math.max(0, s), normalAt(part, part + 1), Math.max(0, w)));
+    return [q[0] + normal[0] * offset, q[1] + v + normal[1] * offset, q[2] + normal[2] * offset];
+  };
+}
 
+// 裏返った先が入るぶん、前後の紙の間隔を広げる
+const reverseGap = (t, thickness) => TIP_PLIES * thickness * ease(Math.min(1, Math.max(0, (t - 0.3) / 0.4)));
+
+function reversePose(t, thickness = PLY, gap = reverseGap(t, thickness)) {
+  const place = coneMap(reverseCurve(t));
   return REVERSE_PARTS.map((f) => {
     const offset = f.ply * thickness;
     return f.flat.map((p) => {
       let point = [p[0], p[1], offset + gap];
       if (f.part !== null) {
-        const { s, w, point: q } = placePoint(p, f.part, curve);
-        const normal = s + w < 1e-6 ? facet[f.part]
-          : normalize(addScaled(normalAt(f.part, f.part), Math.max(0, s), normalAt(f.part, f.part + 1), Math.max(0, w)));
-        point = [q[0] + normal[0] * offset, q[1] + REVERSE_V + normal[1] * offset, q[2] + normal[2] * offset + gap];
+        point = place(p, f.part, offset);
+        point[2] += gap;
       }
       return f.front ? point : [point[0], point[1], -point[2]];
     });
