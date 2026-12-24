@@ -75,6 +75,34 @@ const PATTERNS = {
       }
     }
   },
+
+  // 麻の葉: 正三角形をすき間なく並べ、それぞれの中心と3つの角を結ぶ
+  asanoha(ctx) {
+    const width = PATTERN_SIZE / 7; // 三角形の1辺
+    const height = (width * Math.sqrt(3)) / 2;
+    const top = PATTERN_SIZE / 2 - 5.5 * height; // 紙の中央の折り目が、横の線と重ならない高さ
+    ctx.lineWidth = 4;
+    ctx.lineJoin = "round";
+    for (let r = 0; top + r * height < PATTERN_SIZE; r++) {
+      for (let i = -1; i <= 7; i++) {
+        const x = (i + (r % 2) / 2) * width;
+        const y = top + r * height;
+        const [a, b] = [[x, y], [x + width, y]];
+        const [c, d] = [[x + width / 2, y + height], [x + width * 1.5, y + height]];
+        for (const corners of [[a, b, c], [b, d, c]]) {
+          const center = [0, 1].map((k) => corners.reduce((s, p) => s + p[k], 0) / 3);
+          ctx.beginPath();
+          corners.forEach((p) => ctx.lineTo(...p));
+          ctx.closePath();
+          for (const p of corners) {
+            ctx.moveTo(...center);
+            ctx.lineTo(...p);
+          }
+          ctx.stroke();
+        }
+      }
+    }
+  },
 };
 
 function drawPattern(name) {

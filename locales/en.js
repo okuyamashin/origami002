@@ -102,5 +102,20 @@ LOCALES.en = {
         inflate: "Pull the wings apart at the base to puff up the body",
       },
     },
+    butterfly: {
+      name: "Butterfly",
+      finish: "The finished butterfly",
+      steps: {
+        halves: "With the colored side up, fold in half both ways, crease, and unfold",
+        turnOver: "Turn the paper over",
+        diagonals: "Fold along both diagonals, crease, and unfold",
+        collapse: "Bring the top edge down to the bottom edge while tucking in the sides, and flatten into a triangle",
+        corners: "Fold the left and right corners of the top layer up to the top corner",
+        apexDown: "Turn over so that the top corner points down",
+        lift: "Lift the bottom corner until it goes a little past the top edge, keeping the sides soft and rounded",
+        tip: "Fold the tip over the edge to the back to lock it (the head)",
+        wings: "Turn over, fold gently along the center, and raise both wings",
+      },
+    },
   },
 };

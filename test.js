@@ -15,6 +15,10 @@ ${load("inflate.js")}
 ${load("crane.js")}
 ${load("rabbit-finish.js")}
 ${load("rabbit.js")}
+${load("butterfly-mesh.js")}
+${load("butterfly-data.js")}
+${load("butterfly-base.js")}
+${load("butterfly.js")}
   ({ model: KABUTO, steps: buildModel(KABUTO), THICKNESS, area2, paperToFlat, buildModel })`);
 
 const dist = (p, q) => Math.hypot(...p.map((v, i) => v - q[i]));
@@ -507,10 +511,171 @@ for (const error of [-4e-16, -2e-16, 2e-16, 4e-16]) {
     `うさぎ: 丸め誤差 ${error} で形が変わった`);
 }
 
+// ---- 蝶の前半(手順1〜6) ----
+const butterflySteps = vm.runInThisContext("BUTTERFLY.built");
+const butterflyLater = Object.keys(vm.runInThisContext("BUTTERFLY_FRAMES"));
+{
+  let butterflyStretch = 0;
+  let butterflyGap = 0;
+  let last = null; // 前の手順の終わりの、紙の点の場所
+  butterflySteps.forEach((step, n) => {
+    const name = `蝶 ${n + 1}(${step.id})`;
+    const simulated = butterflyLater.includes(step.id); // 後半の伸びと破れは、下で別に確かめる
+    const area = step.paper.reduce((s, p) => s + area2(p), 0);
+    assert(Math.abs(area + 4) < 1e-6, `${name}: 紙の面積か表裏が違う (${area})`);
+    let previous = null;
+    for (let i = 0; i <= 100; i++) {
+      const pose = poseStepAt(step, i / 100);
+      const places = new Map();
+      step.paper.forEach((poly, a) => poly.forEach((p, k) => {
+        assert(pose[a][k].every(Number.isFinite), `${name}: 位置が計算できない`);
+        const m = (k + 1) % poly.length;
+        const key = pointKey(p);
+        if (!places.has(key)) places.set(key, pose[a][k]);
+        if (simulated) return;
+        butterflyStretch = Math.max(butterflyStretch, Math.abs(dist(p, poly[m]) - dist(pose[a][k], pose[a][m])));
+        butterflyGap = Math.max(butterflyGap, dist(places.get(key), pose[a][k]));
+      }));
+      const points = pose.flat();
+      // 折り目を付ける手順は、100コマで2回折って戻す
+      if (previous) points.forEach((p, k) => assert(dist(p, previous[k]) < 0.35, `${name}: 動きが飛んだ t=${i / 100}`));
+      previous = points;
+      if (i === 0 && last) {
+        let shared = 0;
+        for (const [key, p] of places) if (last.has(key)) {
+          shared++;
+          assert(dist(p, last.get(key)) < 0.012, `${name}: 前の手順とつながっていない (${dist(p, last.get(key))})`);
+        }
+        assert(shared >= 8, `${name}: つなぎ目を確かめる点が足りない`);
+      }
+      if (i === 100) last = places;
+    }
+  });
+  assert(butterflyStretch < 0.005, `蝶の前半: 紙が ${butterflyStretch} 伸びた`);
+  assert(butterflyGap < 0.02, `蝶の前半: 重なりの間隔が広すぎる (${butterflyGap})`);
+  // 三角にたたむ間、面どうしが突き抜けない。厚みなしでは、伸びも破れもない
+  const collapse = butterflySteps.find((s) => s.id === "collapse");
+  for (let i = 1; i < 300; i++) {
+    const pose = collapse.pose(i / 300, 0);
+    const places = new Map();
+    pose.forEach((a, m) => a.forEach((p, k) => {
+      const [here, next] = [collapse.paper[m][k], collapse.paper[m][(k + 1) % a.length]];
+      const q = a[(k + 1) % a.length];
+      assert(Math.abs(dist(p, q) - dist(here, next)) < 1e-9, `蝶 collapse t=${i / 300}: 紙が伸びた`);
+      const key = pointKey(here);
+      if (!places.has(key)) places.set(key, p);
+      assert(dist(places.get(key), p) < 1e-9, `蝶 collapse t=${i / 300}: 紙が破れた`);
+      pose.forEach((b, n) => assert(m === n || !pierces(p, q, b), `蝶 collapse t=${i / 300}: 紙が突き抜けた`));
+    }));
+  }
+  // ねらった角が、ねらった場所に来ている
+  const at = (id, p) => {
+    const step = butterflySteps.find((s) => s.id === id);
+    const pose = step.pose(1);
+    return step.paper.flatMap((poly, m) => poly.map((q, k) => [q, pose[m][k]])).find(([q]) => dist(q, p) < 1e-9)[1];
+  };
+  for (const [id, p, q] of [
+    ["halves", [1, 1], [1, 1]], ["turnOver", [1, 1], [1, -1]], ["diagonals", [1, 1], [1, -1]],
+    ["collapse", [0, 0], [0, 1]], ["collapse", [1, -1], [1, 0]], ["collapse", [1, 0], [0, 0]],
+    ["corners", [1, -1], [0, 1]], ["corners", [1, 1], [1, 0]], ["apexDown", [0, 0], [0, 0]], ["apexDown", [1, 1], [1, 1]],
+  ]) assert(dist(at(id, p).slice(0, 2), q) < 0.002, `蝶 ${id}: ${p} は ${q} のはずが ${at(id, p)}`);
+  // 折り返した角は、下の紙より手前に重なっている(逆だと、下の紙の柄が透けて見える)
+  const turned = butterflySteps.find((s) => s.id === "apexDown");
+  const pose = turned.pose(0);
+  const middleOf = (poly) => poly[0].map((_, k) => poly.reduce((s, p) => s + p[k], 0) / poly.length);
+  const isFlap = turned.paper.map(middleOf).map(([x, y]) => y < 0 && Math.abs(x) - y > 1);
+  const body = pose.filter((_, m) => !isFlap[m]);
+  let compared = 0;
+  pose.filter((_, m) => isFlap[m]).forEach((poly, m) => {
+    if (m % 5) return;
+    const [x, y, z] = middleOf(poly);
+    for (const other of body) {
+      const height = heightOver(other, [x, y]);
+      if (height === null) continue;
+      compared++;
+      assert(z > height, "蝶: 折り返した角が、下の紙より奥にある");
+    }
+  });
+  assert(compared > 100, "蝶: 重なりを確かめる点が足りない");
+  console.log(`OK: 蝶の前半 ${butterflySteps.length - butterflyLater.length}手順 (突き抜けなし, 重なりによる伸び 最大${butterflyStretch.toFixed(4)}, 間隔 最大${butterflyGap.toFixed(4)})`);
+}
+
+// ---- 蝶の仕上げ(手順7〜9) ----
+{
+  const { mesh, frames } = vm.runInThisContext("({ mesh: BUTTERFLY.mesh, frames: BUTTERFLY_FRAMES })");
+  const built = butterflySteps.filter((s) => butterflyLater.includes(s.id));
+  const { vertices, triangles, paper } = mesh;
+  const area = paper.reduce((s, p) => s + Math.abs(area2(p)), 0);
+  assert(Math.abs(area - 4) < 1e-6, `蝶: 紙の面積が ${area}`);
+  assert(paper.every((p) => area2(p) < 0), "蝶: 紙の表裏がそろっていない");
+  const names = built.map((s) => s.id);
+  assert.deepStrictEqual(names, Object.keys(frames), "蝶: 手順と計算結果が合わない");
+  names.slice(1).forEach((name, n) => assert.deepStrictEqual(frames[name][0], frames[names[n]].at(-1), "蝶: 手順のつなぎ目がずれている"));
+
+  const sub3 = (a, b) => a.map((v, k) => v - b[k]);
+  const dot3 = (a, b) => a.reduce((s, v, k) => s + v * b[k], 0);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const edges = [...new Set(triangles.flatMap(({ ids }) => ids.map((a, k) => [a, ids[(k + 1) % 3]].sort((i, j) => i - j).join())))]
+    .map((key) => key.split(",").map(Number));
+  let [stretched, pierced, moved, torn] = [0, 0, 0, 0];
+  for (const name of names) {
+    // 計算したコマと、その間(表示ではコマの間をまっすぐつなぐ)の両方を調べる
+    const last = frames[name].length - 1;
+    for (let n = 0; n <= last * 2; n++) {
+      const points = mesh.pointsAt(name, n / (last * 2));
+      for (const [a, b] of edges) {
+        stretched = Math.max(stretched, Math.abs(dist(points[a], points[b]) / dist(vertices[a].paper, vertices[b].paper) - 1));
+      }
+      pierced = Math.max(pierced, ...points.map((p) => -p[0])); // 左右の境を越えない
+      if (n % 2) continue;
+      if (n) moved = Math.max(moved, ...frames[name][n / 2].map((v, i) => Math.abs(v - frames[name][n / 2 - 1][i])));
+      // 紙の辺が、つながっていない三角形を突き抜けていないか。突き抜けた長さで測る
+      const box = edges.map(([a, b]) => [0, 1, 2].map((k) => [Math.min(points[a][k], points[b][k]), Math.max(points[a][k], points[b][k])]));
+      for (const { ids } of triangles) {
+        const [a, b, c] = ids.map((i) => points[i]);
+        const range = [0, 1, 2].map((k) => [Math.min(a[k], b[k], c[k]), Math.max(a[k], b[k], c[k])]);
+        const [u, w] = [sub3(b, a), sub3(c, a)];
+        const normal = cross(u, w);
+        edges.forEach(([i, j], m) => {
+          if (box[m].some(([lo, hi], k) => lo > range[k][1] || hi < range[k][0]) || ids.includes(i) || ids.includes(j)) return;
+          const [p, q] = [points[i], points[j]];
+          const [di, dj] = [dot3(sub3(p, a), normal), dot3(sub3(q, a), normal)];
+          if (di * dj >= 0) return;
+          const hit = sub3(p.map((v, k) => v + (q[k] - v) * (di / (di - dj))), a);
+          const nn = dot3(normal, normal);
+          const [beta, gamma] = [dot3(cross(hit, w), normal) / nn, dot3(cross(u, hit), normal) / nn];
+          if (Math.min(beta, gamma, 1 - beta - gamma) <= 0) return;
+          pierced = Math.max(pierced, Math.min(Math.abs(di), Math.abs(dj)) / Math.sqrt(nn));
+        });
+      }
+      // 描画する面でも、同じ紙の点が同じ場所にある
+      const corners = new Map();
+      mesh.assemble(points).forEach((polygon, m) => polygon.forEach((p, k) => {
+        const key = paper[m][k].map((v) => Math.round(v * 1000) + 0).join();
+        corners.set(key, [...(corners.get(key) || []), p]);
+      }));
+      for (const list of corners.values()) for (const p of list) torn = Math.max(torn, dist(p, list[0]));
+    }
+  }
+  const at = (name, t, i, j, side) => mesh.pointsAt(name, t)[vertices.findIndex((v) => v.i === i && v.j === j && v.side === side)];
+  const edgeRow = Math.max(...vertices.map((v) => v.j));
+  const rim = at("tip", 1, 0, edgeRow, 0);
+  const headTip = at("wings", 1, 0, 0, 0);
+  console.log(`蝶 測定値: 伸び${(stretched * 100).toFixed(2)}% 食い込み${pierced.toFixed(4)} 離れ${torn.toFixed(4)} 1コマの動き${moved.toFixed(3)}`);
+  assert(stretched < 0.03, `蝶: 紙が ${(stretched * 100).toFixed(2)}% 伸び縮みした`);
+  assert(pierced < 0.01, `蝶: 紙が ${pierced.toFixed(4)} 突き抜けた`);
+  assert(torn < 0.01, `蝶: 紙が ${torn.toFixed(4)} 破れた`);
+  assert(moved < 0.15, `蝶: 1コマで ${moved.toFixed(3)} 動いた`);
+  assert(at("lift", 1, 0, 0, 0)[1] > rim[1] + 0.1, "蝶: 持ち上げた角が、上のふちからはみ出していない");
+  assert(headTip[1] < rim[1] - 0.03 && headTip[2] < rim[2] - 0.03, "蝶: 頭がふちの向こう側へ掛かっていない");
+  assert(at("wings", 1, edgeRow, edgeRow, 1)[2] < -0.3, "蝶: 羽が起きていない");
+  console.log("OK: 蝶の仕上げ");
+}
+
 // ---- 紙の柄 ----
 // 柄は開いた紙の座標で貼る。どの手順でも、面の頂点と紙の点が1対1に対応し、柄の画像の中に収まる
 const patterned = vm.runInThisContext(`${load("pattern.js")}
-  [KABUTO, CRANE, RABBIT].map((m) => ({ id: m.id, pattern: m.pattern, built: buildModel(m), known: m.pattern.name in PATTERNS }))`);
+  [KABUTO, CRANE, RABBIT, BUTTERFLY].map((m) => ({ id: m.id, pattern: m.pattern, built: buildModel(m), known: m.pattern.name in PATTERNS }))`);
 for (const { id, pattern, built, known } of patterned) {
   assert(known, `${id}: 柄 ${pattern.name} がない`);
   for (const step of built) {
@@ -531,7 +696,7 @@ const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load
 const keys = (value, path = "") => typeof value === "string" ? [path]
   : Object.keys(value).flatMap((k) => keys(value[k], `${path}/${k}`)).sort();
 const stepIds = vm.runInThisContext(
-  "Object.fromEntries([KABUTO, PETAL, REVERSE, INFLATE, CRANE, RABBIT].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
+  "Object.fromEntries([KABUTO, PETAL, REVERSE, INFLATE, CRANE, RABBIT, BUTTERFLY].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
 for (const [lang, texts] of Object.entries(locales)) {
   assert.deepStrictEqual(keys(texts), keys(locales.ja), `${lang}: ja と項目が違う`);
   assert(!JSON.stringify(texts).includes('""'), `${lang}: 空の文がある`);
