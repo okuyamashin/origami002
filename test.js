@@ -707,8 +707,25 @@ for (const [lang, texts] of Object.entries(locales)) {
 assert(!/fillText|strokeText/.test(load("render.js") + load("main.js")), "画像に文字を描いている");
 console.log(`OK: 言語 ${Object.keys(locales).join(", ")}`);
 
+// ---- 作品のカタログ ----
+{
+  const linked = (file) => [...load(file).matchAll(/data-model="(\w+)"/g)].map((m) => m[1]);
+  const listed = linked("index.html");
+  assert(listed.length > 0, "カタログに作品がない");
+  assert.deepStrictEqual(linked("model.html"), listed, "カタログと折り方のページで、選べる作品が違う");
+  const { LOCALES: texts } = vm.runInThisContext(`${load("locales/ja.js")}\n({ LOCALES })`);
+  for (const id of listed) {
+    assert(texts.ja.models[id], `カタログ: ${id} の名前がない`);
+    assert(load("index.html").includes(`output/${id}_finish.png`), `カタログ: ${id} の絵がない`);
+    assert(fs.existsSync(`${__dirname}/output/${id}_finish.png`), `カタログ: ${id} の完成図が output/ にない`);
+  }
+  console.log(`OK: 作品のカタログ ${listed.join(", ")}`);
+}
+
 // ---- 版の番号 ----
-const { PAGE, addVersions } = require("./version.js");
-const page = fs.readFileSync(PAGE, "utf8");
-assert.strictEqual(page, addVersions(page), "版の番号が古い。node version.js を実行してください");
+const { PAGES, addVersions } = require("./version.js");
+for (const file of PAGES) {
+  const page = fs.readFileSync(file, "utf8");
+  assert.strictEqual(page, addVersions(page), `${file}: 版の番号が古い。node version.js を実行してください`);
+}
 console.log("OK: 版の番号");

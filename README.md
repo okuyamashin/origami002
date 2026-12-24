@@ -1,38 +1,43 @@
 # origami002
 
+日本語 | [English](README.en.md)
+
 3Dシミュレーションで折り紙の折り順を説明できるかを試すプロジェクト。
 1つの折り順データから、手順ごとの静止画と、それをつなぐ動画を作ります。
-題材は「折り鶴」(正方形から完成まで17手順、最初に表示)、「かぶと」(`index.html?model=kabuto`)、「うさぎ」(15手順、`index.html?model=rabbit`)、「蝶」(9手順、`index.html?model=butterfly`)です。
+題材は「折り鶴」(正方形から完成まで17手順、`model.html?model=crane`)、「かぶと」(`model.html?model=kabuto`)、「うさぎ」(15手順、`model.html?model=rabbit`)、「蝶」(9手順、`model.html?model=butterfly`)です。
 
-`index.html` をブラウザで開くと動きます。ビルドやインストールは不要です。
+`index.html` をブラウザで開くと、できあがりの絵が並ぶカタログが出ます。作品を選ぶと、折り方のページ(`model.html`)が開きます。
+ビルドやインストールは不要です。
 
 - `fold.js`: 折りの計算(面の分割、重なり順、途中の3D形状)
 - `kabuto.js`: かぶとの折り順データ
-- `petal.js`: 花弁折り1つの試作(`index.html?model=petal`)。正方基本形から始まる
-- `reverse.js`: 鶴の首の中割り折り1つの試作(`index.html?model=reverse`)。紙のしなりを含む
-- `inflate.js`: 鶴の羽を広げて胴をふくらませる仕上げの試作(`index.html?model=inflate`)
+- `petal.js`: 花弁折り1つの試作(`model.html?model=petal`)。正方基本形から始まる
+- `reverse.js`: 鶴の首の中割り折り1つの試作(`model.html?model=reverse`)。紙のしなりを含む
+- `inflate.js`: 鶴の羽を広げて胴をふくらませる仕上げの試作(`model.html?model=inflate`)
   - `inflate-mesh.js`: 鶴の紙を小さな三角形に分ける
   - `simulate-inflate.js`: ふくらむ動きの計算。`node simulate-inflate.js` で `inflate-data.js` を作り直す
   - `inflate-data.js`: 計算結果(手で編集しない)
 - `crane.js`: 折り鶴の全工程。上の花弁折り・中割り折り・仕上げに、足りない工程(袋をつぶす、頭など)を足してつなぐ
-- `rabbit.js`: うさぎの前半(`index.html?model=rabbit`)。平らな形まで
+- `rabbit.js`: うさぎの前半(`model.html?model=rabbit`)。平らな形まで
 - `rabbit-finish.js`: うさぎの後半。半分に折り、頭、お尻、足、耳を作る
-- `butterfly-base.js`: 蝶の前半(`index.html?model=butterfly`)。正方形から、三角にたたんで両角を折るまで
+- `butterfly-base.js`: 蝶の前半(`model.html?model=butterfly`)。正方形から、三角にたたんで両角を折るまで
 - `butterfly.js`: 蝶の後半。ふんわり持ち上げて留め、羽を起こす
   - `butterfly-mesh.js`: 蝶の紙を小さな三角形に分ける
   - `simulate-butterfly.js`: 紙が丸く浮く動きの計算。`node simulate-butterfly.js` で `butterfly-data.js` を作り直す(約2分)
   - `butterfly-data.js`: 計算結果(手で編集しない)
 - `pattern.js`: 紙の柄(折り鶴は青海波、うさぎの表は鹿の子、かぶとは亀甲、蝶は麻の葉)
 - `render.js`: 3D描画、折り線、矢印、説明文
-- `main.js`: 時間割、再生、静止画(PNG)と動画(MP4 / WebM)の書き出し
+- `index.html` / `catalog.js`: 最初のページ(カタログ)。絵は `output/` の完成図を使う
+- `language.js`: 言語の選択と、画面の文字の差し込み。2つのページで共用
+- `main.js`: 折り方のページ(`model.html`)の時間割、再生、静止画(PNG)と動画(MP4 / WebM)の書き出し
 - `locales/`: 言語ごとの文字(日本語 `ja.js`、英語 `en.js`)
 - `output/`: 書き出した画像、動画、字幕
 - `test.js`: 紙が伸びない・破れない・すり抜けないことの確認(`node test.js`)
-- `version.js`: `index.html` が読み込むファイルに版の番号を付ける(`node version.js`)
+- `version.js`: `index.html` と `model.html` が読み込むファイルに版の番号を付ける(`node version.js`)
 
 ## 公開する前に
 
-JavaScript、CSS、`locales/` のどれかを変えたら `node version.js` を実行し、`index.html` も一緒にコミットします。
+JavaScript、CSS、`locales/`、完成図のどれかを変えたら `node version.js` を実行し、`index.html` と `model.html` も一緒にコミットします。
 公開サイトのファイルは端末に最大10分残るため、番号がないと新旧が混ざって表示が壊れることがあります。
 番号の付け忘れは `node test.js` で見つかります。
 
@@ -44,7 +49,7 @@ JavaScript、CSS、`locales/` のどれかを変えたら `node version.js` を�
 - 動画の説明文は、言語ごとの字幕ファイル(`kabuto.ja.vtt` など)として保存できます。
 - 字幕の各項目の名前は静止画のファイル名と同じです(`kabuto_step1` の文は `kabuto_step1.png` の説明)。
 
-言語を足すには、`locales/ja.js` を写して訳し、`index.html` と `test.js` に1行(1語)ずつ追加します。
+言語を足すには、`locales/ja.js` を写して訳し、`index.html`、`model.html`、`test.js` に1行(1語)ずつ追加します。
 訳し忘れは `node test.js` で見つかります。
 
 ## いまの制限

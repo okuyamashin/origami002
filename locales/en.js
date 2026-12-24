@@ -4,6 +4,8 @@ LOCALES.en = {
   language: "English",
   ui: {
     title: "Origami",
+    choose: "Choose a model to fold.",
+    catalog: "All models",
     view: "3D view of the origami",
     languageLabel: "Language",
     seek: "Playback position",

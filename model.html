@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>折り紙</title>
+  <link rel="stylesheet" href="style.css?v=1c666764">
+  <script src="locales/ja.js?v=2912650b" defer></script>
+  <script src="locales/en.js?v=6dc96d77" defer></script>
+  <script src="language.js?v=c2e15eb3" defer></script>
+  <script src="fold.js?v=9c83d4b8" defer></script>
+  <script src="kabuto.js?v=893739be" defer></script>
+  <script src="petal.js?v=66fe3205" defer></script>
+  <script src="reverse.js?v=661d3b80" defer></script>
+  <script src="inflate-mesh.js?v=f6b19924" defer></script>
+  <script src="inflate-data.js?v=e60c5173" defer></script>
+  <script src="inflate.js?v=a9a3c8f5" defer></script>
+  <script src="crane.js?v=ed1cee36" defer></script>
+  <script src="rabbit-finish.js?v=7acd99be" defer></script>
+  <script src="rabbit.js?v=65de79d8" defer></script>
+  <script src="butterfly-mesh.js?v=81149358" defer></script>
+  <script src="butterfly-data.js?v=fc3ead72" defer></script>
+  <script src="butterfly-base.js?v=25dd0a4d" defer></script>
+  <script src="butterfly.js?v=1668364c" defer></script>
+  <script src="pattern.js?v=d74a370f" defer></script>
+  <script src="render.js?v=8e7367de" defer></script>
+  <script src="main.js?v=fcda20a1" defer></script>
+</head>
+<body>
+  <!-- 1つの作品の折り方。model.html?model=crane のように作品を選ぶ。文字は locales/ から入れる。data-text は中身、data-label は読み上げ用の名前 -->
+  <main>
+    <h1 id="title"></h1>
+    <nav>
+      <a data-home data-text="catalog"></a>
+      <a data-model="crane"></a>
+      <a data-model="kabuto"></a>
+      <a data-model="rabbit"></a>
+      <a data-model="butterfly"></a>
+      <span class="spacer"></span>
+      <label><span data-text="languageLabel"></span> <select id="language"></select></label>
+    </nav>
+    <canvas id="view" width="1280" height="720" role="img" data-label="view"></canvas>
+    <p id="caption"><b id="label"></b> <span id="text"></span></p>
+    <input id="seek" type="range" min="0" step="0.01" data-label="seek">
+    <div class="controls">
+      <button id="prev" data-text="previous"></button>
+      <button id="play"></button>
+      <button id="next" data-text="next"></button>
+      <span class="spacer"></span>
+      <button id="still" data-text="saveStill"></button>
+      <button id="video" data-text="saveVideo"></button>
+      <button id="subtitles" data-text="saveSubtitles"></button>
+    </div>
+    <p id="status" role="status"></p>
+    <ol id="steps"></ol>
+  </main>
+</body>
+</html>

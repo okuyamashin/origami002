@@ -1,8 +1,7 @@
 // 時刻 → 場面 の変換と、再生・書き出しの操作。
 // 画面表示・静止画・動画はすべて同じ sceneAt() から作る。
 
-// index.html?model=petal&lang=en のように、題材と言語を指定できる
-const params = new URLSearchParams(location.search);
+// model.html?model=petal&lang=en のように、題材と言語を指定できる(params と言語は language.js)
 const MODEL = [KABUTO, PETAL, REVERSE, INFLATE, CRANE, RABBIT, BUTTERFLY].find((m) => m.id === params.get("model")) || CRANE;
 const STEPS = buildModel(MODEL);
 
@@ -79,12 +78,8 @@ function sceneAt(time, turnOffset = 0, tiltOffset = 0) {
 
 // ---- 文字 ----
 
-const languages = Object.keys(LOCALES);
-const requested = [params.get("lang"), ...navigator.languages.map((l) => l.split("-")[0])];
-let locale = LOCALES[requested.find((l) => languages.includes(l)) || "ja"];
 let status = { key: "hint" };
 
-const languageCode = () => languages.find((l) => LOCALES[l] === locale);
 const fileId = (index) => `${MODEL.id}_${index < STEPS.length ? `step${index + 1}` : "finish"}`;
 
 function stepText(index) {
@@ -103,16 +98,9 @@ function showStatus(key, values = {}) {
 
 // 画面の文字をすべて、いまの言語で書き直す
 function applyLocale() {
-  const lang = languageCode();
-  document.documentElement.lang = lang;
+  applyTexts();
   document.title = `${locale.ui.title}: ${locale.models[MODEL.id].name}`;
   $("title").textContent = document.title;
-  document.querySelectorAll("[data-text]").forEach((el) => { el.textContent = locale.ui[el.dataset.text]; });
-  document.querySelectorAll("[data-label]").forEach((el) => el.setAttribute("aria-label", locale.ui[el.dataset.label]));
-  document.querySelectorAll("[data-model]").forEach((el) => {
-    el.textContent = locale.models[el.dataset.model].name;
-    el.href = `?model=${el.dataset.model}&lang=${lang}`;
-  });
   document.querySelectorAll("#steps button").forEach((button, i) => {
     button.querySelector("b").textContent = stepLabel(i);
     button.querySelector("span").textContent = stepText(i);
@@ -252,12 +240,7 @@ function setupControls() {
     download(new Blob([makeSubtitles()], { type: "text/vtt" }), `${MODEL.id}.${languageCode()}.vtt`);
   });
 
-  for (const lang of languages) $("language").add(new Option(LOCALES[lang].language, lang));
-  $("language").value = languageCode();
-  $("language").addEventListener("change", (e) => {
-    locale = LOCALES[e.target.value];
-    applyLocale();
-  });
+  setupLanguage(applyLocale);
 
   // 2回続けて押したら元の向きに戻す。指でも確実に効くよう、dblclick を使わず自分で数える
   // iPhone の Safari は touch-action だけでは2回タップの拡大が止まらない

@@ -1,9 +1,11 @@
-// 日本語。新しい言語は、このファイルを写して訳し、index.html と test.js に1行ずつ足す。
+// 日本語。新しい言語は、このファイルを写して訳し、index.html、model.html、test.js に1行ずつ足す。
 var LOCALES = globalThis.LOCALES || {};
 LOCALES.ja = {
   language: "日本語",
   ui: {
     title: "折り紙",
+    choose: "折りたい作品を選んでください。",
+    catalog: "作品の一覧",
     view: "折り紙の3D表示",
     languageLabel: "言語",
     seek: "再生位置",
