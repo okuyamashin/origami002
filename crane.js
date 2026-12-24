@@ -208,10 +208,11 @@ function legStep(id, tail, t0, t1, turn, foldTime) {
 // 紙の曲がる範囲は頭の近くだけなので、胴には影響しない。
 
 const HEAD_FOLD = { v: HEAD_V, tipAngle: HEAD_ANGLE, bent: [3, 4, 5, 6], maxBend: 0.75 };
+const HEAD_ROOM_Y = -0.65; // 頭が入る間隔を空け始める高さ
 const HEAD_RAYS = foldRays(HEAD_ANGLE);
 
 const HEAD_PARTS = (() => {
-  const base = narrowedBirdBase();
+  const base = splitNearSpine(narrowedBirdBase());
   const isFront = (f) => f.paper.reduce((s, p) => s + p[1], 0) < 0;
   const lowest = Math.min(...base.filter(isFront).map((f) => f.layer));
   const v = [0, HEAD_V];
@@ -219,7 +220,7 @@ const HEAD_PARTS = (() => {
   return base.flatMap((face) => {
     const half = clipFace(face, [[0, -1], [0, 1]], 1);
     if (!half) return [];
-    const info = { source: face, front: isFront(face), ply: Math.abs(face.layer - lowest + 0.5) };
+    const info = { source: face.source, front: isFront(face), ply: Math.abs(face.layer - lowest + 0.5) };
     const parts = [];
     const body = clipFace(half, NECK_LINE, Math.sign(lineDistance(NECK_LINE, [0, 0])));
     if (body) parts.push({ ...body, ...info, part: null });
@@ -237,13 +238,16 @@ const HEAD_PLIES = Math.max(...HEAD_PARTS.filter((f) => f.part >= BODY_PARTS).ma
 
 function headPose(t, thickness = PLY) {
   const place = coneMap(reverseCurve(t, HEAD_FOLD), HEAD_V, HEAD_RAYS);
-  const gap = HEAD_PLIES * thickness * ease(Math.min(1, Math.max(0, (t - 0.3) / 0.4)));
+  const gap = HEAD_PLIES * thickness * turnedOver(t);
   const pose = (withHead) => HEAD_PARTS.map((f) => f.flat.map((p) => {
-    let point = [p[0], p[1], (f.ply + TIP_PLIES) * thickness + gap];
+    const taper = spineTaper(p[0], f.ply, f.part === null ? 0 : 1);
+    let point = [p[0], p[1], (f.ply + TIP_PLIES) * thickness * taper];
     if (f.part !== null) {
-      const offset = (TIP_PLIES - f.ply) * thickness; // 裏返った首では、外の紙ほど内側にある
+      const offset = (TIP_PLIES - f.ply) * thickness * taper; // 裏返った首では、外の紙ほど内側にある
+      // 頭が入るぶんの間隔は、首の先だけに空ける
+      const room = withHead ? gap * taper * Math.min(1, Math.max(0, (HEAD_ROOM_Y - p[1]) / 0.1)) : 0;
       const [x, y, z] = withHead ? place(p, f.part, offset) : [...p, offset];
-      point = [...reflect(NECK_LINE, [x, y]), z + gap];
+      point = [...reflect(NECK_LINE, [x, y]), z + room];
     }
     return f.front ? point : mirrorZ(point);
   }));
@@ -302,9 +306,9 @@ const INFLATE_PAPER = (() => {
 // 紙の点が、面の集まり pose の中でどこにあるか。towards は、継ぎ目でどちら側の面を選ぶかの目印
 function locate(paper, pose, point, towards) {
   const probe = lerpPoint(point, towards, 1e-3);
-  // 目印の点を、いちばん余裕をもって含む面
+  // 目印の点を、いちばん余裕をもって含む面。切り分けで省かれた細い切れ端の点は、すぐ隣の面で代える
   let n = -1;
-  let margin = -1e-7;
+  let margin = -1e-4;
   paper.forEach((poly, m) => {
     const inside = Math.min(...poly.map((a, i) => lineDistance([a, poly[(i + 1) % poly.length]], probe)));
     if (inside > margin) [n, margin] = [m, inside];

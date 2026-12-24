@@ -188,13 +188,51 @@ for (let i = 1; i <= 1000; i++) {
   p.forEach((v, k) => assert(dist(v, q[k]) < 0.03, `中割り折り t=${i / 1000}: 動きが飛んだ`));
 }
 const closed = reverse.pose(1);
-const heights = (tip) => closed.filter((_, i) => reverse.isTip(reverse.parts[i]) === tip).flat()
-  .map((p) => Math.abs(p[2]));
-assert(Math.max(...heights(true)) < Math.min(...heights(false)), "中割り折り: 先が前後の紙のあいだにない");
+// 点 p の真上・真下で、面 poly の高さ(重ならなければ null)
+function heightOver(poly, [x, y]) {
+  const n = poly.reduce((sum, p, i) => i < 2 ? sum : sum.map((v, k) =>
+    v + cross(sub(poly[i - 1], poly[0]), sub(p, poly[0]))[k]), [0, 0, 0]);
+  if (Math.abs(n[2]) < 1e-9) return null;
+  const inside = poly.every((a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    return ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) * Math.sign(n[2]) > 1e-6;
+  });
+  return inside ? poly[0][2] - (n[0] * (x - poly[0][0]) + n[1] * (y - poly[0][1])) / n[2] : null;
+}
+let poke = 0; // 折り込んだ先が、同じ場所の胴の紙より外へ出ている量
+let overlaps = 0;
+const frontFaces = (tip) => closed.filter((_, i) => reverse.parts[i].front && reverse.isTip(reverse.parts[i]) === tip);
+for (const poly of frontFaces(true)) {
+  const center = [0, 1, 2].map((k) => poly.reduce((s, p) => s + p[k], 0) / poly.length);
+  for (const p of [center, ...poly]) for (const body of frontFaces(false)) {
+    const z = heightOver(body, p);
+    if (z === null) continue;
+    overlaps++;
+    poke = Math.max(poke, p[2] - z);
+  }
+}
+assert(overlaps > 100, "中割り折り: 先と胴の重なりを確かめる点が足りない");
+assert(poke < reverse.PLY, `中割り折り: 先が前後の紙のあいだにない (${poke.toFixed(4)})`);
+
+// 首や尾の背(紙の対角線 y = 0)と先端では、前後の紙がつながっている。描画する形で離れを測る
+function spineGap(paper, pose, side) {
+  const places = new Map();
+  let gap = 0;
+  paper.forEach((poly, a) => poly.forEach((p, k) => {
+    if (Math.abs(p[1]) > 1e-6 || p[0] * side < 0.35) return; // 折り線の交点(0.36)から先端まで
+    const key = Math.round(p[0] * 1e5);
+    if (!places.has(key)) places.set(key, pose[a][k]);
+    gap = Math.max(gap, dist(places.get(key), pose[a][k]));
+  }));
+  assert(places.size >= 2, "背を確かめる点が足りない");
+  return gap;
+}
+const reversePaper = reverse.parts.map((f) => f.paper);
+assert(spineGap(reversePaper, closed, 1) < 1e-3, "中割り折り: 首の背が離れている");
 const tipEnd = reverse.parts.flatMap((f, i) => f.paper.map((p, k) => [p, closed[i][k]]))
   .find(([p]) => dist(p, [1, 0]) < 1e-6);
 near(tipEnd[1].slice(0, 2), [-(1 + reverse.V) * Math.SQRT1_2, reverse.V + (1 + reverse.V) * Math.SQRT1_2]);
-console.log(`OK: 中割り折り (999コマですり抜けなし, 厚みによるずれ 最大${stretch.toFixed(4)})`);
+console.log(`OK: 中割り折り (999コマですり抜けなし, 厚みによるずれ 最大${stretch.toFixed(4)}, 先のはみ出し 最大${poke.toFixed(4)})`);
 
 // ---- 仕上げ(羽と胴) ----
 const inflate = vm.runInThisContext("({ ...INFLATE.mesh, frames: INFLATE_FRAMES, open: WING_OPEN })");
@@ -320,8 +358,18 @@ crane.steps.forEach((step, n) => {
     assert(shared >= 8, `${name}: つなぎ目を確かめる点が足りない`);
   }
 });
-assert(seam < 0.03, `折り鶴: つなぎ目のずれが大きい (${seam})`);
-assert(craneStretch < 0.006, `折り鶴: 描画での伸びが大きい (${craneStretch})`);
+// 首と尾は、中割り折りの途中から完成まで、ずっと背と先端がつながっている
+let spine = 0;
+const stepAt = (id) => crane.steps.findIndex((s) => s.id === id);
+assert(stepAt("neckOpen") > 0);
+for (const side of [1, -1]) for (let n = stepAt("neckOpen"); n < crane.steps.length; n++) for (let i = n === stepAt("neckOpen") ? 40 : 0; i <= 40; i++) {
+  spine = Math.max(spine, spineGap(crane.steps[n].paper, crane.steps[n].pose(i / 40), side));
+}
+assert(spine < 1e-3, `折り鶴: 首か尾の背が ${spine.toFixed(4)} 離れている`);
+// いちばん大きいのは、平らに重ねていた脚の先端を1点に集める所
+assert(seam < 0.04, `折り鶴: つなぎ目のずれが大きい (${seam})`);
+// 背をつなぐために間隔をせばめるので、首と尾がひらいた一瞬、折り線の交点のまわりがいちばん伸びて描かれる
+assert(craneStretch < 0.009, `折り鶴: 描画での伸びが大きい (${craneStretch})`);
 
 // 袋をひらいてつぶす間、面どうしが突き抜けない
 for (let i = 1; i < 300; i++) for (const [front, back] of [[i / 300, 0], [1, i / 300]]) {
@@ -337,7 +385,7 @@ for (let i = 1; i < 1000; i++) {
     assert(!arcsCross(curve[j], curve[j + 1], curve[k], curve[k + 1]), `折り鶴: 頭が首をすり抜けた (${i / 1000})`);
   }
 }
-console.log(`OK: 折り鶴 ${crane.steps.length}手順 (つなぎ目でならしたずれ 最大${seam.toFixed(3)}, 描画での伸び 最大${craneStretch.toFixed(4)})`);
+console.log(`OK: 折り鶴 ${crane.steps.length}手順 (つなぎ目でならしたずれ 最大${seam.toFixed(3)}, 描画での伸び 最大${craneStretch.toFixed(4)}, 背の離れ 最大${spine.toFixed(4)})`);
 
 // ---- 多国語対応 ----
 const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load(`locales/${l}.js`)).join("\n")}

@@ -22,6 +22,9 @@ const NECK_FOLD = {
   maxBend: MAX_BEND,
 };
 const PLY = 0.0013; // この形は重なりが多いので、間隔を狭くする
+const SPINE_WIDTH = 0.06; // 背からこの幅のあいだで、重なりの間隔を0までせばめる
+const CORNER_LENGTH = 0.15; // 脚の先端からこの長さのあいだでも、同じようにせばめる
+const GAP_LENGTH = 0.2; // まだ折っていない脚では、胴に空けた間隔を、折り線からこの長さで0に戻す
 
 const normalize = (v) => v.map((x) => x / Math.hypot(...v));
 const addScaled = (a, s, b, t) => a.map((v, i) => v * s + b[i] * t);
@@ -145,8 +148,35 @@ const foldRays = (tipAngle, bodyAngle = Math.PI - tipAngle) => [
 ];
 const RAY_ANGLES = foldRays(TIP_ANGLE);
 
+// 背につながる紙(いちばん内側)は、前後が背でくっつくように間隔をせばめる。
+// 裏返った先では重なり順が逆になってこの紙がいちばん外に来るので、中の紙もいっしょにせばめる。
+// passed は裏返りの進み具合(0〜1)
+const isSpinePly = (ply) => ply < 1;
+function spineTaper(x, ply, passed) {
+  const taper = Math.min(1, Math.abs(x) / SPINE_WIDTH);
+  return isSpinePly(ply) ? taper : lerp(1, taper, passed);
+}
+
+// 脚の先端は紙の1つの角なので、折る前から、どの重なりも先端へ向けて1点に集める
+const cornerTaper = (y) => Math.min(1, Math.max(0, (1 + y) / CORNER_LENGTH));
+
+// 中割り折りの折り線を、脚の先のほうへ distance だけずらした線
+const legLine = (distance) => {
+  const [x, y] = flatRay(BODY_ANGLE);
+  const from = [-y * distance, REVERSE_V + x * distance];
+  return [from, [from[0] + x, from[1] + y]];
+};
+
+// 間隔をせばめ始める所で面を分ける
+const splitFaces = (faces, lines) => lines.reduce((list, line) =>
+  list.flatMap((f) => [clipFace(f, line, 1), clipFace(f, line, -1)].filter(Boolean)
+    .map((piece) => ({ ...piece, source: f.source || f }))), faces);
+const splitNearSpine = (faces) => splitFaces(faces,
+  [-1, 1].map((side) => [[side * SPINE_WIDTH, -1], [side * SPINE_WIDTH, 0]]));
+
 function cutIntoParts() {
-  const base = narrowedBirdBase();
+  const base = splitFaces(splitNearSpine(narrowedBirdBase()),
+    [[[0, CORNER_LENGTH - 1], [-1, CORNER_LENGTH - 1]], legLine(GAP_LENGTH)]);
   const isFront = (f) => f.paper.reduce((s, p) => s + p[1], 0) < 0;
   const frontLowest = Math.min(...base.filter(isFront).map((f) => f.layer));
   const v = [0, REVERSE_V];
@@ -162,8 +192,9 @@ function cutIntoParts() {
       const next = (i) => (i + 1) % piece.paper.length;
       const onLine = (a, b, p) => Math.abs(cross2(a, b, p)) < 1e-6;
       // 切り分けで新しくできた境目には、輪郭線を引かない
-      const edges = piece.paper.map((p, i) => face.paper.some((a, k) => {
-        const b = face.paper[(k + 1) % face.paper.length];
+      const outline = face.source.paper;
+      const edges = piece.paper.map((p, i) => outline.some((a, k) => {
+        const b = outline[(k + 1) % outline.length];
         return onLine(a, b, p) && onLine(a, b, piece.paper[next(i)]);
       }));
       const crease = piece.flat.map((p, i) => [p, piece.flat[next(i)]]
@@ -214,18 +245,20 @@ function coneMap(curve, v = REVERSE_V, rays = RAY_ANGLES) {
 }
 
 // 裏返った先が入るぶん、前後の紙の間隔を広げる
-const reverseGap = (t, thickness) => TIP_PLIES * thickness * ease(Math.min(1, Math.max(0, (t - 0.3) / 0.4)));
+const turnedOver = (t) => ease(Math.min(1, Math.max(0, (t - 0.3) / 0.4)));
+const reverseGap = (t, thickness) => TIP_PLIES * thickness * turnedOver(t);
 
 function reversePose(t, thickness = PLY, gap = reverseGap(t, thickness)) {
   const place = coneMap(reverseCurve(t));
   return REVERSE_PARTS.map((f) => {
-    const offset = f.ply * thickness;
     return f.flat.map((p) => {
-      let point = [p[0], p[1], offset + gap];
-      if (f.part !== null) {
-        point = place(p, f.part, offset);
-        point[2] += gap;
-      }
+      const passed = isTip(f) ? turnedOver(t) : 0;
+      const taper = spineTaper(p[0], f.ply, passed) * cornerTaper(p[1]);
+      const own = reverseGap(t, thickness);
+      const room = lerp(gap, own, isTip(f) ? Math.min(1, Math.abs(lineDistance(legLine(0), p)) / GAP_LENGTH) : 0);
+      const offset = f.ply * thickness * taper;
+      const point = f.part === null ? [p[0], p[1], offset] : place(p, f.part, offset);
+      point[2] += room * taper;
       return f.front ? point : [point[0], point[1], -point[2]];
     });
   });
