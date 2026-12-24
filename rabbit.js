@@ -137,7 +137,11 @@ const RABBIT = (() => {
     built.push(make(faces, step, ...rest));
   };
 
-  add(crease, { id: "centerCrease", folds: [{ line: [[0, -1], [0, 1]], grab: [1, 0] }] });
+  add(crease, {
+    id: "centerCrease",
+    folds: [{ line: [[0, -1], [0, 1]], grab: [1, 0] }],
+    bounds: [{ flat: [[-1, -1], [1, 1.3]] }], // 立ち上がった紙は手前に来て、上へ大きく写る
+  });
   add(crease, {
     id: "cornerCrease",
     folds: [-1, 1].map((s) => ({ line: [TIP, [s, 0]], grab: [s, -1] })),
