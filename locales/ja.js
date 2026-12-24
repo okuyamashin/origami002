@@ -14,7 +14,7 @@ LOCALES.ja = {
     saveStill: "この手順の静止画を保存",
     saveVideo: "動画を保存",
     saveSubtitles: "字幕を保存",
-    hint: "ドラッグで回転、ダブルクリックで元の向きに戻ります。",
+    hint: "ドラッグで回転、ダブルクリック(2回タップ)で元の向きに戻ります。",
     recording: "録画中です(約{seconds}秒)。このタブを開いたままにしてください。",
     videoSaved: "動画を保存しました。",
     videoFailed: "動画の書き出しに失敗しました。",

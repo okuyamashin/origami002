@@ -14,7 +14,7 @@ LOCALES.en = {
     saveStill: "Save this step as an image",
     saveVideo: "Save video",
     saveSubtitles: "Save subtitles",
-    hint: "Drag to rotate. Double-click to reset the view.",
+    hint: "Drag to rotate. Double-click or double-tap to reset the view.",
     recording: "Recording (about {seconds} seconds). Keep this tab open.",
     videoSaved: "Video saved.",
     videoFailed: "The video could not be saved.",

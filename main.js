@@ -164,6 +164,14 @@ function jump(time) {
   render();
 }
 
+// 3D表示が画面の外にはみ出していたら、見える所まで戻る
+function showView() {
+  const { top, bottom } = view.getBoundingClientRect();
+  if (top >= 0 && bottom <= window.innerHeight) return;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  view.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+}
+
 // ---- 書き出し ----
 
 function download(blob, name) {
@@ -247,16 +255,33 @@ function setupControls() {
     applyLocale();
   });
 
-  view.addEventListener("pointerdown", (e) => view.setPointerCapture(e.pointerId));
+  // 2回続けて押したら元の向きに戻す。指でも確実に効くよう、dblclick を使わず自分で数える
+  // iPhone の Safari は touch-action だけでは2回タップの拡大が止まらない
+  view.addEventListener("touchend", (e) => e.preventDefault(), { passive: false });
+  let press = null;
+  let lastTap = null;
+  const near = (a, b) => a && Math.hypot(a.x - b.x, a.y - b.y) < 24;
+  view.addEventListener("pointerdown", (e) => {
+    view.setPointerCapture(e.pointerId);
+    press = { x: e.clientX, y: e.clientY };
+  });
+  view.addEventListener("pointerup", (e) => {
+    const tap = { x: e.clientX, y: e.clientY, time: e.timeStamp };
+    if (!near(press, tap)) {
+      lastTap = null;
+    } else if (near(lastTap, tap) && tap.time - lastTap.time < 400) {
+      lastTap = null;
+      if (state.recording) return;
+      Object.assign(state, { turn: 0, tilt: 0 });
+      render();
+    } else {
+      lastTap = tap;
+    }
+  });
   view.addEventListener("pointermove", (e) => {
     if (!view.hasPointerCapture(e.pointerId) || state.recording) return;
     state.turn += e.movementX * 0.4;
     state.tilt = Math.min(120, Math.max(-120, state.tilt + e.movementY * 0.4));
-    render();
-  });
-  view.addEventListener("dblclick", () => {
-    if (state.recording) return;
-    Object.assign(state, { turn: 0, tilt: 0 });
     render();
   });
 
@@ -266,7 +291,10 @@ function setupControls() {
     image.src = makeStill(i).toDataURL();
     image.alt = "";
     button.append(image, document.createElement("b"), document.createElement("span"));
-    button.addEventListener("click", () => jump(stillTime(i)));
+    button.addEventListener("click", () => {
+      jump(stillTime(i));
+      showView();
+    });
     const item = document.createElement("li");
     item.append(button);
     $("steps").append(item);
