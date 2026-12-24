@@ -3,7 +3,7 @@
 
 // index.html?model=petal&lang=en のように、題材と言語を指定できる
 const params = new URLSearchParams(location.search);
-const MODEL = [KABUTO, PETAL, REVERSE].find((m) => m.id === params.get("model")) || KABUTO;
+const MODEL = [KABUTO, PETAL, REVERSE, INFLATE].find((m) => m.id === params.get("model")) || KABUTO;
 const STEPS = buildModel(MODEL);
 
 // 1手順の時間割(秒)
@@ -20,7 +20,7 @@ const DEFAULT_TILT = 32;
 const $ = (id) => document.getElementById(id);
 const view = $("view");
 const ctx = view.getContext("2d");
-const state = { time: STILL_TIME, playing: false, recording: false, turn: 0, tilt: DEFAULT_TILT };
+const state = { time: STILL_TIME, playing: false, recording: false, turn: 0, tilt: 0 }; // turn と tilt は、手順ごとの向きからのずれ
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const smooth = (t) => clamp01(t) ** 2 * (3 - 2 * clamp01(t));
@@ -39,15 +39,18 @@ function frameFaces(faces) {
 
 const frames = [...STEPS.map((s) => frameFaces(s.bounds || s.faces)), frameFaces(STEPS.at(-1).endFaces)];
 
-function sceneAt(time, turnOffset = 0, tilt = DEFAULT_TILT) {
+function sceneAt(time, turnOffset = 0, tiltOffset = 0) {
   const index = stepIndex(time);
   const local = time - index * STEP_TIME;
   const finished = index === STEPS.length;
   const built = STEPS[finished ? index - 1 : index];
   const fold = finished ? 1 : smooth((local - FOLD_START) / (FOLD_END - FOLD_START));
 
-  const previousTurn = index > 0 ? STEPS[index - 1].turn || 0 : 0;
+  const previousTurn = index > 0 ? STEPS[index - 1].turn || 0 : MODEL.startTurn || 0;
   const turn = finished ? MODEL.finishTurn : built.turn || 0;
+  const tiltOf = (step) => step.tilt ?? DEFAULT_TILT;
+  const previousTilt = tiltOf(STEPS[Math.max(0, index - 1)]);
+  const tilt = finished ? MODEL.finishTilt ?? DEFAULT_TILT : tiltOf(built);
   const move = smooth(local / (finished ? 2 : GUIDE_START));
   const from = frames[Math.max(0, index - 1)];
   const to = frames[index];
@@ -61,7 +64,7 @@ function sceneAt(time, turnOffset = 0, tilt = DEFAULT_TILT) {
       center: lerpPoint(from.center, to.center, move),
       distance: lerp(from.distance, to.distance, move),
       turn: radians(lerp(previousTurn, turn, move) + turnOffset),
-      tilt: radians(tilt),
+      tilt: radians(Math.min(85, Math.max(-85, lerp(previousTilt, tilt, move) + tiltOffset))),
     },
     guideAlpha: finished ? 0 : clamp01((local - GUIDE_START) / 0.3) * clamp01((FOLD_START + 0.2 - local) / 0.3),
   };
@@ -191,7 +194,7 @@ function saveVideo() {
     showStatus("videoUnsupported");
     return;
   }
-  Object.assign(state, { time: 0, playing: false, turn: 0, tilt: DEFAULT_TILT });
+  Object.assign(state, { time: 0, playing: false, turn: 0, tilt: 0 });
   render();
 
   const stream = view.captureStream(FPS);
@@ -245,12 +248,12 @@ function setupControls() {
   view.addEventListener("pointermove", (e) => {
     if (!view.hasPointerCapture(e.pointerId) || state.recording) return;
     state.turn += e.movementX * 0.4;
-    state.tilt = Math.min(85, Math.max(-85, state.tilt + e.movementY * 0.4));
+    state.tilt = Math.min(120, Math.max(-120, state.tilt + e.movementY * 0.4));
     render();
   });
   view.addEventListener("dblclick", () => {
     if (state.recording) return;
-    Object.assign(state, { turn: 0, tilt: DEFAULT_TILT });
+    Object.assign(state, { turn: 0, tilt: 0 });
     render();
   });
 

@@ -9,6 +9,9 @@ const { model, steps, THICKNESS, area2, paperToFlat, buildModel } = vm.runInThis
   `${load("fold.js")}\n${load("kabuto.js")}
 ${load("petal.js")}
 ${load("reverse.js")}
+${load("inflate-mesh.js")}
+${load("inflate-data.js")}
+${load("inflate.js")}
   ({ model: KABUTO, steps: buildModel(KABUTO), THICKNESS, area2, paperToFlat, buildModel })`);
 
 const dist = (p, q) => Math.hypot(...p.map((v, i) => v - q[i]));
@@ -192,13 +195,69 @@ const tipEnd = reverse.parts.flatMap((f, i) => f.paper.map((p, k) => [p, closed[
 near(tipEnd[1].slice(0, 2), [-(1 + reverse.V) * Math.SQRT1_2, reverse.V + (1 + reverse.V) * Math.SQRT1_2]);
 console.log(`OK: 中割り折り (999コマですり抜けなし, 厚みによるずれ 最大${stretch.toFixed(4)})`);
 
+// ---- 仕上げ(羽と胴) ----
+const inflate = vm.runInThisContext("({ ...INFLATE.mesh, frames: INFLATE_FRAMES, open: WING_OPEN })");
+const sheet = inflate.vertices.map((v) => v.paper);
+const quarter = inflate.triangles.reduce((s, t) => s + area2(t.ids.map((i) => sheet[i])), 0);
+assert(Math.abs(quarter - 0.5) < 1e-6, `仕上げ: 紙の面積の4分の1が ${quarter}`);
+assert(inflate.frames.every((f) => f.length === sheet.length * 3 && f.every(Number.isFinite)),
+  "仕上げ: 計算結果が紙の分け方と合わない(node simulate-inflate.js で作り直す)");
+inflate.wingsAt(inflate.open).forEach((p, i) =>
+  assert(dist(p, inflate.inflatedAt(0)[i]) < 1e-4, "仕上げ: 2つの手順のつなぎ目がずれている"));
+
+// 組み立てた鶴全体(厚みなし)の、辺の伸び縮み
+function strains(polygons) {
+  return polygons.flatMap((poly, n) => {
+    const { ids } = inflate.triangles[n % inflate.triangles.length];
+    const flipped = [1, 2].includes(Math.floor(n / inflate.triangles.length));
+    const paper = (flipped ? [...ids].reverse() : ids).map((i) => sheet[i]);
+    return [0, 1, 2].map((k) => dist(poly[k], poly[(k + 1) % 3]) / dist(paper[k], paper[(k + 1) % 3]) - 1);
+  });
+}
+for (let i = 0; i <= 10; i++) {
+  const folded = inflate.assemble(inflate.wingsAt((inflate.open / 10) * i), 0);
+  assert(Math.max(...strains(folded).map(Math.abs)) < 1e-6, "仕上げ: 羽を倒すときに紙が伸びた");
+}
+let worst = 0;
+let average = 0;
+let deepest = 0;
+let jump = 0;
+inflate.frames.forEach((frame, n) => {
+  const t = n / (inflate.frames.length - 1);
+  const points = inflate.inflatedAt(t);
+  const whole = inflate.assemble(points, 0);
+  const list = strains(whole);
+  worst = Math.max(worst, ...list.map(Math.abs));
+  average = Math.max(average, Math.sqrt(list.reduce((s, v) => s + v * v, 0) / list.length));
+  if (n) jump = Math.max(jump, ...frame.map((v, i) => Math.abs(v - inflate.frames[n - 1][i])));
+
+  // 辺が、つながっていない面を突き抜けている深さ
+  inflate.triangles.forEach((a) => a.ids.forEach((i, k) => {
+    const j = a.ids[(k + 1) % 3];
+    for (const b of inflate.triangles) {
+      if (b.ids.includes(i) || b.ids.includes(j)) continue;
+      const poly = b.ids.map((v) => points[v]);
+      if (!pierces(points[i], points[j], poly)) continue;
+      const normal = normalizeV(cross(sub(poly[1], poly[0]), sub(poly[2], poly[0])));
+      deepest = Math.max(deepest, Math.min(...[i, j].map((v) => Math.abs(dot3(normal, sub(points[v], poly[0]))))));
+    }
+  }));
+});
+const puffed = inflate.inflatedAt(1);
+const widest = Math.max(...puffed.filter((_, i) => inflate.vertices[i].flat[1] < -0.29).map((p) => p[2]));
+assert(worst < 0.03, `仕上げ: 紙が ${(worst * 100).toFixed(2)}% 伸び縮みした`);
+assert(deepest < 0.025, `仕上げ: 紙が ${deepest.toFixed(4)} 食い込んだ`);
+assert(jump < 0.01, `仕上げ: 1コマで ${jump.toFixed(3)} 動いた`);
+assert(widest > 0.1, "仕上げ: 胴がふくらんでいない");
+console.log(`OK: 仕上げ (伸び 最大${(worst * 100).toFixed(2)}% 平均${(average * 100).toFixed(2)}%, 食い込み 最大${deepest.toFixed(4)}, 1コマの動き 最大${jump.toFixed(3)}, 胴の厚み ${(widest * 2).toFixed(3)})`);
+
 // ---- 多国語対応 ----
 const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load(`locales/${l}.js`)).join("\n")}
   ({ LOCALES })`);
 const keys = (value, path = "") => typeof value === "string" ? [path]
   : Object.keys(value).flatMap((k) => keys(value[k], `${path}/${k}`)).sort();
 const stepIds = vm.runInThisContext(
-  "Object.fromEntries([KABUTO, PETAL, REVERSE].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
+  "Object.fromEntries([KABUTO, PETAL, REVERSE, INFLATE].map((m) => [m.id, buildModel(m).map((s) => s.id)]))");
 for (const [lang, texts] of Object.entries(locales)) {
   assert.deepStrictEqual(keys(texts), keys(locales.ja), `${lang}: ja と項目が違う`);
   assert(!JSON.stringify(texts).includes('""'), `${lang}: 空の文がある`);

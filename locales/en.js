@@ -50,5 +50,13 @@ LOCALES.en = {
         close: "Pull the tip up and flatten it between the front and back layers",
       },
     },
+    inflate: {
+      name: "Finishing (wings and body)",
+      finish: "The finished crane",
+      steps: {
+        wings: "Fold the front and back wings outward",
+        inflate: "Pull the wings apart at the base to puff up the body",
+      },
+    },
   },
 };
