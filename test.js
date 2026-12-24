@@ -1,0 +1,129 @@
+// 実行: node test.js
+// 折っている途中も含めて、紙が伸びない・破れない・すり抜けないことを確かめる。
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+const load = (name) => fs.readFileSync(`${__dirname}/${name}`, "utf8");
+const { model, steps, THICKNESS, area2, paperToFlat, buildModel } = vm.runInThisContext(
+  `${load("fold.js")}\n${load("kabuto.js")}
+${load("petal.js")}
+  ({ model: KABUTO, steps: buildModel(KABUTO), THICKNESS, area2, paperToFlat, buildModel })`);
+
+const dist = (p, q) => Math.hypot(...p.map((v, i) => v - q[i]));
+const paperArea = area2(model.paper);
+
+steps.forEach((step, n) => {
+  const area = step.faces.reduce((s, f) => s + area2(f.paper), 0);
+  assert(Math.abs(area - paperArea) < 1e-6, `手順${n + 1}: 紙の面積が変わった`);
+  const maxGap = (Math.max(...step.faces.map((f) => f.layer)) + 2) * 2 * THICKNESS;
+
+  for (let i = 0; i <= 20; i++) {
+    const pose = poseStepAt(step, i / 20);
+    step.faces.forEach((f, a) => {
+      f.paper.forEach((p, k) => {
+        const next = (k + 1) % f.paper.length;
+        assert(Math.abs(dist(p, f.paper[next]) - dist(pose[a][k], pose[a][next])) < 1e-6,
+          `手順${n + 1}: 紙が伸びた`);
+        // 同じ紙の点を共有する面どうしは、厚みの範囲内で同じ場所にある
+        step.faces.forEach((g, b) => g.paper.forEach((q, m) => {
+          if (dist(p, q) < 1e-6) {
+            assert(dist(pose[a][k], pose[b][m]) <= maxGap, `手順${n + 1}: 紙が破れた`);
+          }
+        }));
+      });
+    });
+  }
+});
+
+function poseStepAt(step, t) {
+  return vm.runInThisContext("poseStep")(step, t);
+}
+
+// ねらった角が、ねらった場所に来ているか
+const where = (n, p) => steps[n - 1].endFaces.map((f) => paperToFlat(f, p)).find(Boolean);
+const near = (p, q) => assert(dist(p, q) < 1e-6, `${p} は ${q} のはず`);
+near(where(1, [0, 1]), [0, -1]);
+near(where(2, [-1, 0]), [0, -1]);
+near(where(3, [1, 0]), [0, 0]);
+near(where(5, [0, 1]), [0, -0.2]);
+near(where(7, [0, -1]), [0, 0]);
+
+// 上に紙が重なっている部分だけを折ろうとしたら、エラーになる
+assert.throws(() => buildModel({
+  ...model,
+  steps: [model.steps[0], {
+    title: "下の1枚だけ手前へ",
+    folds: [{ line: [[-0.5, -0.5], [0.5, -0.5]], grab: [0, -1] }],
+  }],
+}), /折れません/);
+
+console.log(`OK: ${steps.length}手順, 最終の面の数 ${steps.at(-1).endFaces.length}`);
+
+// ---- 花弁折り ----
+const petal = vm.runInThisContext("({ pose: petalPose, faces: PETAL_FACES, flat: petalFlat, clipFace })");
+const sub = (p, q) => p.map((v, i) => v - q[i]);
+const dot3 = (p, q) => p.reduce((s, v, i) => s + v * q[i], 0);
+const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+const petalPaper = petal.flat(0, "start").map((f) => f.paper);
+assert(Math.abs(petalPaper.reduce((s, p) => s + area2(p), 0) - 2) < 1e-9, "花弁折り: 紙に抜けか重複がある");
+
+// 線分 pq が、凸多角形の内側を突き抜けているか(触れているだけなら false)
+function pierces(p, q, poly) {
+  let normal = cross(sub(poly[1], poly[0]), sub(poly[2], poly[0]));
+  normal = normal.map((v) => v / Math.hypot(...normal));
+  const dp = dot3(normal, sub(p, poly[0]));
+  const dq = dot3(normal, sub(q, poly[0]));
+  if (!(dp * dq < 0 && Math.min(Math.abs(dp), Math.abs(dq)) > 1e-7)) return false;
+  const hit = p.map((v, i) => v + ((q[i] - v) * dp) / (dp - dq));
+  return poly.every((a, i) => {
+    const edge = sub(poly[(i + 1) % poly.length], a);
+    return dot3(cross(edge, sub(hit, a)), normal) / Math.hypot(...edge) > 1e-6;
+  });
+}
+assert(pierces([0.2, 0.2, -1], [0.2, 0.2, 1], [[0, 0, 0], [1, 0, 0], [0, 1, 0]]));
+
+for (let i = 0; i <= 500; i++) {
+  const t = i / 500;
+  const pose = petal.pose(t, 0);
+  petal.faces.forEach((f, a) => {
+    for (let j = 0; j < f.names.length; j++) for (let k = 0; k < j; k++) {
+      const error = dist(pose[a][j], pose[a][k]) - dist(petalPaper[a][j], petalPaper[a][k]);
+      assert(Math.abs(error) < 1e-6, `花弁折り t=${t}: ${f.names} が ${error} 伸びた`);
+    }
+    pose.forEach((poly, b) => {
+      if (a === b) return;
+      pose[a].forEach((p, k) => assert(!pierces(p, pose[a][(k + 1) % pose[a].length], poly),
+        `花弁折り t=${t}: ${f.names} が ${petal.faces[b].names} を突き抜けた`));
+    });
+  });
+}
+
+// 折り始めと折り終わりの直前で、面の前後関係が、決めた重なり順と合っているか
+function checkOrder(t, flatT, layer) {
+  const flat = petal.flat(flatT, layer);
+  const pose = petal.pose(t, 0);
+  const heightAt = (poly, [x, y]) => {
+    const n = cross(sub(poly[1], poly[0]), sub(poly[2], poly[0]));
+    return poly[0][2] - (n[0] * (x - poly[0][0]) + n[1] * (y - poly[0][1])) / n[2];
+  };
+  let checked = 0;
+  flat.forEach((f, a) => flat.forEach((g, b) => {
+    if (f.layer <= g.layer) return;
+    let common = f;
+    const sign = Math.sign(area2(g.flat));
+    g.flat.forEach((p, i) => {
+      common = common && petal.clipFace(common, [p, g.flat[(i + 1) % g.flat.length]], sign);
+    });
+    if (!common) return;
+    const center = [0, 1].map((k) => common.flat.reduce((s, p) => s + p[k], 0) / common.flat.length);
+    checked++;
+    assert(heightAt(pose[a], center) >= heightAt(pose[b], center) - 1e-9,
+      `花弁折り t=${t}: ${petal.faces[a].names} が ${petal.faces[b].names} より奥にある`);
+  }));
+  assert(checked > 0);
+}
+checkOrder(0.002, 0, "start");
+checkOrder(0.998, 1, "end");
+near(petal.flat(1, "end")[8].flat[petal.faces[8].names.indexOf("B")], [0, Math.SQRT2 - 1]);
+console.log("OK: 花弁折り (501コマで伸び・突き抜けなし)");

@@ -5,10 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>折り紙</title>
   <link rel="stylesheet" href="style.css">
+  <script src="fold.js" defer></script>
+  <script src="kabuto.js" defer></script>
+  <script src="petal.js" defer></script>
+  <script src="render.js" defer></script>
   <script src="main.js" defer></script>
 </head>
 <body>
-  <h1>折り紙</h1>
-  <svg id="paper" viewBox="0 0 100 100" role="img" aria-label="折り紙"></svg>
+  <main>
+    <h1 id="title">折り紙</h1>
+    <nav><a href="?model=kabuto">かぶと</a> <a href="?model=petal">花弁折り(試作)</a></nav>
+    <canvas id="view" width="1280" height="720" role="img" aria-label="折り紙の3D表示"></canvas>
+    <input id="seek" type="range" min="0" step="0.01" aria-label="再生位置">
+    <div class="controls">
+      <button id="prev">前の手順</button>
+      <button id="play">再生</button>
+      <button id="next">次の手順</button>
+      <span class="spacer"></span>
+      <button id="still">この手順の静止画を保存</button>
+      <button id="video">動画を保存</button>
+    </div>
+    <p id="status" role="status">ドラッグで回転、ダブルクリックで元の向きに戻ります。</p>
+    <ol id="steps"></ol>
+  </main>
 </body>
 </html>

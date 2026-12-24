@@ -1,26 +1,106 @@
 body {
   margin: 0;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  font-family: system-ui, sans-serif;
-  color: #2b2b2b;
+  font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif;
+  color: #26282c;
   background: #f4f1ea;
 }
 
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
 h1 {
+  margin: 0 0 16px;
+  font-size: 1.25rem;
+}
+
+nav {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+nav a {
+  color: #295c9e;
+}
+
+#view {
+  display: block;
+  width: 100%;
+  border: 1px solid #d5d0c4;
+  cursor: grab;
+  touch-action: none;
+}
+
+#seek {
+  width: 100%;
+  margin: 16px 0;
+  accent-color: #295c9e;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+button {
+  padding: 8px 16px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #b9b3a5;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: #295c9e;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 3px solid #295c9e;
+  outline-offset: 2px;
+}
+
+#status {
+  min-height: 1.5em;
+  font-size: 0.875rem;
+}
+
+#steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
   margin: 0;
-  font-size: 1.5rem;
+  padding: 0;
+  list-style: none;
 }
 
-#paper {
-  width: min(80vw, 70vh);
-  overflow: visible;
+#steps button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
 }
 
-#paper polygon {
-  fill: #d9482b;
+#steps button[aria-current] {
+  border-color: #295c9e;
+  box-shadow: 0 0 0 2px #295c9e;
+}
+
+#steps img {
+  display: block;
+  width: 100%;
 }
