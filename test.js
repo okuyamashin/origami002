@@ -510,7 +510,7 @@ for (const error of [-4e-16, -2e-16, 2e-16, 4e-16]) {
 // ---- 紙の柄 ----
 // 柄は開いた紙の座標で貼る。どの手順でも、面の頂点と紙の点が1対1に対応し、柄の画像の中に収まる
 const patterned = vm.runInThisContext(`${load("pattern.js")}
-  [CRANE, RABBIT].map((m) => ({ id: m.id, pattern: m.pattern, built: m.built, known: m.pattern.name in PATTERNS }))`);
+  [KABUTO, CRANE, RABBIT].map((m) => ({ id: m.id, pattern: m.pattern, built: buildModel(m), known: m.pattern.name in PATTERNS }))`);
 for (const { id, pattern, built, known } of patterned) {
   assert(known, `${id}: 柄 ${pattern.name} がない`);
   for (const step of built) {

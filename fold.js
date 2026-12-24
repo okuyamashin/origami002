@@ -16,6 +16,9 @@ const area2 = (poly) => poly.reduce((s, p, i) => {
   return s + p[0] * q[1] - q[0] * p[1];
 }, 0) / 2;
 
+// 角が (±1, 0) と (0, ±1) にある紙の点を、辺にそろえた 0〜1 の座標に直す(柄を貼る位置)
+const diamondToSquare = ([x, y]) => [(x + y + 1) / 2, (x - y + 1) / 2];
+
 // 折り線からの符号つき距離
 function lineDistance([a, b], p) {
   return cross2(a, b, p) / Math.hypot(b[0] - a[0], b[1] - a[1]);

@@ -49,6 +49,32 @@ const PATTERNS = {
       }
     }
   },
+
+  // 亀甲: 六角形をすき間なく並べ、内側に小さな六角形を重ねる
+  kikko(ctx) {
+    const columns = 13;
+    const width = PATTERN_SIZE / columns; // 六角形の横幅(平らな辺が左右)
+    const radius = width / Math.sqrt(3);
+    const hexagon = (x, y, r) => {
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const angle = (Math.PI / 3) * k + Math.PI / 6;
+        ctx.lineTo(x + r * Math.cos(angle), y + r * Math.sin(angle));
+      }
+      ctx.closePath();
+      ctx.stroke();
+    };
+    for (let r = 0; (r - 1) * radius * 1.5 < PATTERN_SIZE; r++) {
+      for (let i = 0; i <= columns; i++) {
+        const x = (i + (r % 2) / 2) * width;
+        const y = r * radius * 1.5;
+        ctx.lineWidth = 4.5;
+        hexagon(x, y, radius);
+        ctx.lineWidth = 3;
+        hexagon(x, y, radius * 0.62);
+      }
+    }
+  },
 };
 
 function drawPattern(name) {

@@ -13,6 +13,7 @@ const KABUTO = {
   id: "kabuto",
   paper: [RIGHT, TOP, LEFT, BOTTOM],
   color: [0.16, 0.36, 0.62],
+  pattern: { name: "kikko", onBack: false, strength: 0.42, place: diamondToSquare },
   finishTurn: 360,
   steps: [
     {
