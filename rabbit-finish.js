@@ -242,11 +242,12 @@ const rabbitFinish = (flatFaces, isBody) => {
 
   // 耳の区画の境目では、となりと平均した向きに重ねる。すき間から内側の色が見えないようにするため
   function earNormalAt(ear, wall, slice, p) {
-    const angle = Math.atan2(p[0] - EAR_BASE[0], p[1] - EAR_BASE[1]);
-    const k = Math.round((angle / EAR_ANGLE) * EAR_PARTS);
+    const [x, y] = [p[0] - EAR_BASE[0], p[1] - EAR_BASE[1]];
+    // 付け根の角そのものは向きが決まらない。角度を求めると、丸め誤差しだいで範囲の外になる
+    if (Math.hypot(x, y) < EPS) return wall[slice].normal;
+    const k = Math.max(0, Math.min(EAR_PARTS, Math.round((Math.atan2(x, y) / EAR_ANGLE) * EAR_PARTS)));
     const pair = (k === EAR_PARTS ? ear.map((w) => w[k - 1]) : [wall[Math.max(0, k - 1)], wall[k]]).map((b) => b.normal);
-    const near = Math.hypot(p[0] - EAR_BASE[0], p[1] - EAR_BASE[1]) < EPS;
-    return near ? wall[slice].normal : normalize(addScaled(pair[0], 1, pair[1], 1));
+    return normalize(addScaled(pair[0], 1, pair[1], 1));
   }
 
   function poseOf(q, ply = PLY) {

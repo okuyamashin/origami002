@@ -493,6 +493,20 @@ assert(rabbitFinishGap < 0.02, `うさぎ: 重なりの間隔が広すぎる (${
 }
 console.log(`OK: うさぎ ${rabbit.built.length}手順 (伸び・突き抜けなし, 重なりによる間隔 平らな手順で最大${rabbitGap.toFixed(4)}, 後半は最大${rabbitFinishGap.toFixed(4)})`);
 
+// 三角関数の最後の桁はブラウザごとに違う。少しずらしても同じ形が組み立てられる
+for (const error of [-4e-16, -2e-16, 2e-16, 4e-16]) {
+  const other = vm.createContext({});
+  vm.runInContext(`for (const name of ["sin", "cos", "tan"]) {
+    const original = Math[name];
+    Math[name] = (x) => original(x) * (1 + ${error});
+  }`, other);
+  const source = ["fold", "petal", "reverse", "rabbit-finish", "rabbit"].map((name) => load(`${name}.js`)).join("\n");
+  const last = vm.runInContext(`${source}\nRABBIT.built.at(-1).pose(1)`, other).flat();
+  const expected = rabbit.built.at(-1).pose(1).flat();
+  assert(last.length === expected.length && last.every((p, k) => dist(p, expected[k]) < 1e-6),
+    `うさぎ: 丸め誤差 ${error} で形が変わった`);
+}
+
 // ---- 多国語対応 ----
 const { LOCALES: locales } = vm.runInThisContext(`${["ja", "en"].map((l) => load(`locales/${l}.js`)).join("\n")}
   ({ LOCALES })`);
