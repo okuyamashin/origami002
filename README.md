@@ -23,6 +23,13 @@
 - `locales/`: 言語ごとの文字(日本語 `ja.js`、英語 `en.js`)
 - `output/`: 書き出した画像、動画、字幕
 - `test.js`: 紙が伸びない・破れない・すり抜けないことの確認(`node test.js`)
+- `version.js`: `index.html` が読み込むファイルに版の番号を付ける(`node version.js`)
+
+## 公開する前に
+
+JavaScript、CSS、`locales/` のどれかを変えたら `node version.js` を実行し、`index.html` も一緒にコミットします。
+公開サイトのファイルは端末に最大10分残るため、番号がないと新旧が混ざって表示が壊れることがあります。
+番号の付け忘れは `node test.js` で見つかります。
 
 ## 多国語対応
 

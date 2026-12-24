@@ -541,3 +541,9 @@ for (const [lang, texts] of Object.entries(locales)) {
 }
 assert(!/fillText|strokeText/.test(load("render.js") + load("main.js")), "画像に文字を描いている");
 console.log(`OK: 言語 ${Object.keys(locales).join(", ")}`);
+
+// ---- 版の番号 ----
+const { PAGE, addVersions } = require("./version.js");
+const page = fs.readFileSync(PAGE, "utf8");
+assert.strictEqual(page, addVersions(page), "版の番号が古い。node version.js を実行してください");
+console.log("OK: 版の番号");
