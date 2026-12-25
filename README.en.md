@@ -13,6 +13,12 @@ From a single description of the folds, this project generates a still image for
 | ![The finished paper crane](output/crane_finish.png) | ![The finished samurai helmet](output/kabuto_finish.png) | ![The finished rabbit](output/rabbit_finish.png) | ![The finished butterfly](output/butterfly_finish.png) |
 | 17 steps | 7 steps | 15 steps | 9 steps |
 
+## Watch the rabbit song
+
+A video that folds the rabbit in time with a Japanese song whose lyrics are the folding instructions (YouTube). Watch until the end to see the rabbit run away.
+
+[![The origami rabbit next to a real rabbit running through a meadow](song/thumbnail_plain.png)](https://youtu.be/bmEkI0DNRJ8)
+
 ## What you can do
 
 - Pick a model from the catalog and play the folding sequence, or move through it step by step.
@@ -56,6 +62,7 @@ It is written in plain JavaScript with WebGL and uses no libraries.
 | `simulate-inflate.js`, `simulate-butterfly.js` | The simulations. Running them with Node.js rewrites `inflate-data.js` and `butterfly-data.js` |
 | `language.js`, `locales/` | Language selection and all text |
 | `output/` | Exported images, videos, and subtitles |
+| `song/` | The script that makes the rabbit song video, its subtitles, and thumbnails. The video itself is not in the repository; remaking it needs the song and the closing clip, which are kept elsewhere |
 | `test.js`, `version.js` | Tests, and version stamps for published files |
 
 ## Languages
