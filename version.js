@@ -9,7 +9,7 @@ const PAGES = ["index.html", "model.html"].map((name) => `${__dirname}/${name}`)
 const versionOf = (file) =>
   crypto.createHash("sha256").update(fs.readFileSync(`${__dirname}/${file}`)).digest("hex").slice(0, 8);
 
-const addVersions = (html) => html.replace(/(src|href)="([^"?]+\.(?:js|css|png))(?:\?[^"]*)?"/g,
+const addVersions = (html) => html.replace(/(src|href)="([^"?]+\.(?:js|css|png|jpg))(?:\?[^"]*)?"/g,
   (_, attribute, file) => `${attribute}="${file}?v=${versionOf(file)}"`);
 
 module.exports = { PAGES, addVersions };

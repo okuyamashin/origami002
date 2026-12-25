@@ -719,6 +719,10 @@ console.log(`OK: 言語 ${Object.keys(locales).join(", ")}`);
     assert(load("index.html").includes(`output/${id}_finish.png`), `カタログ: ${id} の絵がない`);
     assert(fs.existsSync(`${__dirname}/output/${id}_finish.png`), `カタログ: ${id} の完成図が output/ にない`);
   }
+  for (const page of ["index.html", "model.html"]) {
+    const image = load(page).match(/og:image" content="https:\/\/okuyamashin\.github\.io\/origami002\/([^"]+)"/);
+    assert(image && fs.existsSync(`${__dirname}/${image[1]}`), `${page}: X などのカードに使う画像がない`);
+  }
   console.log(`OK: 作品のカタログ ${listed.join(", ")}`);
 }
 

@@ -4,9 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>折り紙</title>
-  <link rel="stylesheet" href="style.css?v=1c666764">
-  <script src="locales/ja.js?v=2912650b" defer></script>
-  <script src="locales/en.js?v=6dc96d77" defer></script>
+  <!-- X や LINE などにアドレスを貼ったときのカード。言語の切り替えは効かないので、日本語と英語を並べる -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="折り紙 / Origami">
+  <meta property="og:description" content="折り鶴、かぶと、うさぎ、蝶の折り方を3Dで見られます。 / See how to fold a crane, a samurai helmet, a rabbit, and a butterfly in 3D.">
+  <meta property="og:image" content="https://okuyamashin.github.io/origami002/song/thumbnail_plain.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="折り紙のうさぎと、野原を走る本物のうさぎ / An origami rabbit and a real rabbit running through a meadow">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css?v=ee8ad608">
+  <script src="locales/ja.js?v=00ad947a" defer></script>
+  <script src="locales/en.js?v=38736dd0" defer></script>
   <script src="language.js?v=c2e15eb3" defer></script>
   <script src="catalog.js?v=a2aaccb6" defer></script>
 </head>
@@ -25,6 +34,10 @@
       <li><a data-model="rabbit"><img src="output/rabbit_finish.png?v=bf5699cb" width="1280" height="720" alt=""><b></b></a></li>
       <li><a data-model="butterfly"><img src="output/butterfly_finish.png?v=41cd5d37" width="1280" height="720" alt=""><b></b></a></li>
     </ul>
+    <a id="song" href="https://youtu.be/bmEkI0DNRJ8">
+      <img src="song/thumbnail_small.jpg?v=ea10ee43" width="640" height="360" alt="">
+      <span><b data-text="song"></b><span data-text="songNote"></span></span>
+    </a>
   </main>
 </body>
 </html>

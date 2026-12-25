@@ -6,6 +6,8 @@ LOCALES.en = {
     title: "Origami",
     choose: "Choose a model to fold.",
     catalog: "All models",
+    song: "The rabbit song",
+    songNote: "A sheet of paper becomes a rabbit, in time with a Japanese song (YouTube)",
     view: "3D view of the origami",
     languageLabel: "Language",
     seek: "Playback position",

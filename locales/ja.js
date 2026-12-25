@@ -6,6 +6,8 @@ LOCALES.ja = {
     title: "折り紙",
     choose: "折りたい作品を選んでください。",
     catalog: "作品の一覧",
+    song: "うさぎの歌の動画",
+    songNote: "歌に合わせて、一枚の紙がうさぎになります(YouTube)",
     view: "折り紙の3D表示",
     languageLabel: "言語",
     seek: "再生位置",
